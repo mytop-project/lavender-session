@@ -3,7 +3,7 @@
 Status: design note. Nothing here is implemented. It records what OniiDroid needs from
 this repository so the work can be done later without a second split.
 
-Context: OniiDroid is technically desktop agnostic (its sway and LXQt sessions stay),
+Context: OniiDroid is technically desktop agnostic (the sway and LXQt sessions are kept),
 but Lavender is the default desktop it installs into the selected container when
 Lavender is available.
 

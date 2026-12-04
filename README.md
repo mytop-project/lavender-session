@@ -6,26 +6,28 @@ fork of Plasma: stock libraries are consumed as installed and our forks are swap
 one package at a time under `/usr/lib/lavender`.
 
 This repository builds the RPM `lavender-session`. It was split out of the OniiDroid
-repository (`desktop-linux/`) on 2026-12-03. OniiDroid itself is desktop agnostic: its
-sway and LXQt sessions stay there, and so do the shared session launcher
-(`mytop-session`) and the container controls (`mytop-containers`).
+repository (`desktop-linux/`) on 2026-12-03. OniiDroid keeps only Android code and is
+desktop agnostic. The shared session launcher (`mytop-session`) and the sway and LXQt
+sessions now live in the Carabiner repository (`session/`); the container launcher is
+in `mytop-containers` (`desktop/`) and the Windowcast launcher in `windowcast`
+(`packaging/linux/`).
 
 Licensing note: `LICENSE` is GPL-3.0-or-later, copied from the OniiDroid repository so
 the split changes nothing. The final licence is Mech's pending decision.
 
 ## What lives where
 
-| Here (`lavender-session`) | In OniiDroid `desktop-linux/` |
+| Here (`lavender-session`) | In Carabiner `session/` and the other libraries |
 | --- | --- |
 | `mytop-native-lavender.desktop` (login entry), `mytop-preview.svg` | `mytop-session` (shared launcher, see below) |
-| `mytop-lavender-env`, `-shell`, `-launcher`, `-lock`, `-autostart` | `mytop-containers`, `mytop-windowcast` |
+| `mytop-lavender-env`, `-shell`, `-launcher`, `-lock`, `-autostart` | `mytop-containers/desktop/`, `windowcast/packaging/linux/` |
 | `mytop-lavender-portals.conf`, `lavender-share/`, `lavender-config/` | sway, waybar and LXQt files, `mytop-portals.conf` |
 | `lavender-wallpaper.svg` | |
 
 ## Interface with the shared launcher
 
 `mytop-session --native-lavender` and `--native-lilac` (package `mytop-session-common`,
-built from OniiDroid) stay the entry points. They look for these files in
+built from Carabiner) stay the entry points. They look for these files in
 `/usr/share/mytop-session` and stop with "Reinstall the Lavender session package" if
 they are missing:
 
@@ -53,7 +55,7 @@ session launcher.
 
 ## Container interface (proposal, not built)
 
-OniiDroid selects a container; Lavender is the default desktop it installs into that
+OniiDroid (the Android app) selects a container; Lavender is the default desktop it installs into that
 container when available. See [docs/CONTAINER-INTERFACE.md](docs/CONTAINER-INTERFACE.md).
 
 ## Lavender and Lilac previews
