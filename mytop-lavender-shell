@@ -47,4 +47,29 @@ set -- "$lavender_exec" -platform wayland --no-respawn
 if [ -n "${MYTOP_LAVENDER_SHELL_PLUGIN:-}" ]; then
     set -- "$@" --shell-plugin "$MYTOP_LAVENDER_SHELL_PLUGIN"
 fi
+# Native desktop only. KIO may fork ordinary applications directly while
+# running on Lavender's private bus. Place the shell in the user manager's
+# cgroup tree first, so those children can join delegated libpod scopes.
+# Keep the compositor and locker in their original login/seat scope.
+if [ "${MYTOP_LAVENDER_NESTED:-}" != 1 ] &&
+    [ "${MYTOP_LAVENDER_SHELL_PLUGIN:-org.kde.plasma.desktop}" = org.kde.plasma.desktop ]; then
+    private_bus=${DBUS_SESSION_BUS_ADDRESS:?Lavender's private session bus is missing}
+    login_bus=${XDG_RUNTIME_DIR:?Lavender requires the login runtime directory}/bus
+    if [ ! -S "$login_bus" ] || [ ! -O "$login_bus" ]; then
+        printf '%s\n' 'Lavender cannot start its desktop application scope: the user-owned login bus is missing.' >&2
+        exit 1
+    fi
+    login_bus=$(printf '%s' "$login_bus" | LC_ALL=C sed \
+        -e 's/%/%25/g' -e 's/,/%2C/g' -e 's/;/%3B/g' -e 's/=/%3D/g' -e 's/ /%20/g')
+    if [ ! -x /usr/bin/systemd-run ]; then
+        printf '%s\n' 'Lavender requires systemd-run for its native desktop application scope.' >&2
+        exit 1
+    fi
+    # Scope mode moves this PID, then execs, unlike a transient service.
+    # Only systemd-run uses the host bus; restore the private address before
+    # starting Qt, with the inherited Wayland descriptor untouched.
+    exec /usr/bin/env "DBUS_SESSION_BUS_ADDRESS=unix:path=$login_bus" \
+        /usr/bin/systemd-run --user --scope --quiet --expand-environment=no \
+        /usr/bin/env "DBUS_SESSION_BUS_ADDRESS=$private_bus" "$@"
+fi
 exec "$@"
