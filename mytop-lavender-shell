@@ -53,7 +53,7 @@ fi
 # Keep the compositor and locker in their original login/seat scope.
 if [ "${MYTOP_LAVENDER_NESTED:-}" != 1 ] &&
     [ "${MYTOP_LAVENDER_SHELL_PLUGIN:-org.kde.plasma.desktop}" = org.kde.plasma.desktop ]; then
-    private_bus=${DBUS_SESSION_BUS_ADDRESS:?Lavender's private session bus is missing}
+    private_bus=${DBUS_SESSION_BUS_ADDRESS:?Private Lavender session bus is missing}
     login_bus=${XDG_RUNTIME_DIR:?Lavender requires the login runtime directory}/bus
     if [ ! -S "$login_bus" ] || [ ! -O "$login_bus" ]; then
         printf '%s\n' 'Lavender cannot start its desktop application scope: the user-owned login bus is missing.' >&2
