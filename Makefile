@@ -20,7 +20,7 @@ install:
 	lavender_path=$$(printf '%s' "$(LAVENDER_PREFIX)" | sed 's/[&|]/\\&/g'); \
 		sed "s|@LAVENDER_PREFIX@|$$lavender_path|g" mytop-lavender-env > "$(DESTDIR)$(SESSION_DATADIR)/mytop-lavender-env"
 	chmod 644 "$(DESTDIR)$(SESSION_DATADIR)/mytop-lavender-env"
-	install -m 755 mytop-lavender-shell mytop-lavender-launcher mytop-lavender-lock mytop-lavender-autostart "$(DESTDIR)$(SESSION_DATADIR)/"
+	install -m 755 mytop-lavender-shell mytop-lavender-launcher mytop-lavender-lock mytop-lavender-autostart mytop-lavender-power-check "$(DESTDIR)$(SESSION_DATADIR)/"
 	install -D -m 644 lavender-share/dbus-1/services/org.kde.KSplash.service "$(DESTDIR)$(LAVENDER_PREFIX)/share/dbus-1/services/org.kde.KSplash.service"
 	install -D -m 644 lavender-config/plasma-welcomerc "$(DESTDIR)$(LAVENDER_PREFIX)/etc/xdg/plasma-welcomerc"
 	set -e; session_path=$$(printf '%s' "$(SESSION_EXEC)" | sed 's/[&|]/\\&/g'); \
@@ -31,4 +31,4 @@ install:
 	install -m 644 lavender-wallpaper.svg "$(DESTDIR)$(SESSION_DATADIR)/"
 
 check:
-	@for f in mytop-lavender-shell mytop-lavender-launcher mytop-lavender-lock mytop-lavender-autostart mytop-lavender-env; do /bin/sh -n "$$f" || exit 1; done
+	@for f in mytop-lavender-shell mytop-lavender-launcher mytop-lavender-lock mytop-lavender-autostart mytop-lavender-env mytop-lavender-power-check; do /bin/sh -n "$$f" || exit 1; done

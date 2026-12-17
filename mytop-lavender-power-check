@@ -1,0 +1,45 @@
+#!/bin/sh
+# Prints what the battery and brightness widgets depend on, so a missing
+# widget can be traced to the piece that is down. Run it inside the Lavender
+# session (a terminal there). Read-only.
+say() { printf '%-34s %s\n' "$1" "$2"; }
+have() { command -v "$1" >/dev/null 2>&1; }
+
+have busctl || { echo "busctl not found"; exit 1; }
+
+owner() { busctl --user list 2>/dev/null | awk -v n="$1" '$1==n {print "running (pid " $2 ")"; f=1} END {if (!f) print "NOT RUNNING"}'; }
+sysowner() { busctl --system list 2>/dev/null | awk -v n="$1" '$1==n {print "running (pid " $2 ")"; f=1} END {if (!f) print "NOT RUNNING"}'; }
+
+echo "== Session bus: $DBUS_SESSION_BUS_ADDRESS"
+say "Power Devil" "$(owner org.kde.Solid.PowerManagement)"
+say "Power Devil screen brightness" "$(owner org.kde.ScreenBrightness)"
+say "Screen saver (Carabiner)" "$(owner org.freedesktop.ScreenSaver)"
+say "Global shortcuts" "$(owner org.kde.kglobalaccel)"
+say "Tray watcher" "$(owner org.kde.StatusNotifierWatcher)"
+
+echo "== System bus"
+say "UPower" "$(sysowner org.freedesktop.UPower)"
+say "logind" "$(sysowner org.freedesktop.login1)"
+say "Power profiles" "$(sysowner net.hadess.PowerProfiles)$(sysowner org.freedesktop.UPower.PowerProfiles | sed 's/^/ \/ /')"
+
+echo "== Battery (UPower)"
+if have upower; then
+    for d in $(upower -e 2>/dev/null | grep -E 'battery|line_power'); do
+        say "$d" "$(upower -i "$d" 2>/dev/null | awk '/state:|percentage:|online:/ {printf "%s %s  ", $1, $2}')"
+    done
+else
+    say "upower tool" "not installed"
+fi
+
+echo "== Backlight (sysfs)"
+for b in /sys/class/backlight/*; do
+    [ -e "$b/brightness" ] || continue
+    say "${b##*/}" "$(cat "$b/brightness")/$(cat "$b/max_brightness")"
+done
+[ -e /sys/class/backlight ] && [ -n "$(ls /sys/class/backlight 2>/dev/null)" ] || say "backlight" "none found"
+
+echo "== Power Devil answers"
+busctl --user call org.kde.Solid.PowerManagement /org/kde/Solid/PowerManagement \
+    org.kde.Solid.PowerManagement isLidPresent 2>&1 | sed 's/^/  /'
+busctl --user call org.kde.ScreenBrightness /org/kde/ScreenBrightness \
+    org.freedesktop.DBus.Properties Get ss org.kde.ScreenBrightness DisplaysDBusNames 2>&1 | sed 's/^/  /'
