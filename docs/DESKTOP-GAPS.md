@@ -71,12 +71,8 @@ Lilac's environment settings stop calling KWin effects and scripts and send one
 `set_profile` request instead (`plasma-mobile` `envmanager`, audit G3 item 3);
 the Lilac task switcher and home gestures use the T8 edge feed.
 
-**Question for Mech (user-facing design):** when tablet mode engages, should
-Lavender stay the desktop shell with touch sizing and the on-screen keyboard
-(KDE's behaviour), or hand the session to the Lilac shell and hand it back when
-the keyboard returns? The first is closer to KDE and needs no session switch; the
-second makes Lilac the tablet experience. Work on T4 to T6 does not depend on the
-answer.
+**Decided (Mech, 2026-12-17):** follow KDE's behaviour. Lavender stays the desktop shell in
+tablet mode, with touch sizing and the on-screen keyboard. There is no session hand-off to Lilac.
 
 ## Done and not repeated here
 
