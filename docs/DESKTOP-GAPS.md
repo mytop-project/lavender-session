@@ -26,12 +26,12 @@ and every day after.
 | 2 | Screen blanking (DPMS) for idle, lid close and the power key | **done in unstable 114.1**: `org_kde_kwin_dpms`, wake on input, docked lid-close panel switch-off. Power key still goes through Power Devil; hardware check open | Panel stays lit on battery after the lock | Serve `org_kde_kwin_dpms` per output; wake on input | G10 |
 | 3 | `org.freedesktop.ScreenSaver` and idle lock | **done in unstable 114.1**: Inhibit/UnInhibit/Lock/ActiveChanged, forwarded to Power Devil's policy agent | Video players cannot keep the screen awake; apps cannot lock | Session-bus service owned by Carabiner, fed by the idle and lock state | G5 |
 | 4 | Input settings UI: Mouse and Touchpad pages in Lavender Settings | missing, needs rank 1 | A config file is not a laptop feature | A settings page that writes the rank 1 file | G11 |
-| 5 | Screenshots: Print key, Spectacle, portal Screenshot | missing. `org.kde.KWin.ScreenShot2` is absent | Basic everyday tool | Screenshot service on the private capture path | G7 |
+| 5 | Screenshots: Print key, Spectacle, portal Screenshot | **partly done in unstable 143**: Print saves the display under the pointer to `~/Pictures/Screenshots` through a private capture helper. Spectacle and `org.kde.KWin.ScreenShot2`, region and window capture, and the portal Screenshot are still open |
 | 6 | Hardware keys verified end to end: brightness, volume, mute, mic mute, media, Fn row, power key | partial. Global shortcut host exists; nobody verified XF86 keys reach Power Devil and the OSD | Every laptop has them | Key trace on the X13, then fix what drops | G2 |
-| 7 | Night Light | missing. No gamma control or KNightTime sink | Comfort, expected on laptops | Carabiner color-temperature sink plus the `org.kde.KWin.NightLight` facade | G10 |
+| 7 | Night Light | **partly done in unstable 142.1**: kwinrc settings, gamma ramps, `org.kde.KWin.NightLight`, `reconfigure`. Uses fixed night hours until the Night Time service schedule (sunrise and sunset) is wired in |
 | 8 | Touchpad gestures: three and four finger workspace and overview swipes, pinch | **partly done in unstable 118.1**: pinch/hold/swipe forwarded to apps, three-finger swipe switches workspace. Four-finger overview waits on rank 10 | Muscle memory from Plasma and macOS | libinput gesture events routed to workspace switch and the window chooser | |
 | 9 | Window snapping and quick tiling: edge snap, Meta+arrows, drag to edge | **partly done in unstable 118.1**: Super+Left/Right half tiles, Super+Down restore or minimize. Drag-to-edge snap open | Daily window management | Compositor-side half and quarter tiling | |
-| 10 | Overview, thumbnails, show desktop | partial. Alt+Tab list exists; no overview, no thumbnails | Plasma's Present Windows habit | Show desktop through the task model, then overview | G4 |
+| 10 | Overview, thumbnails, show desktop | **show desktop done in unstable 138.1** (`org.kde.KWin.showDesktop`, the panel button). Overview and thumbnails open |
 | 11 | Popup roles for OSD, tooltips and notification placement | partial. Applet popups placed; other roles degrade | Volume and brightness OSD placement | Extend `plasma_shell.c` roles | G6 |
 | 12 | Multi-output and fractional-scale device acceptance | open. Popup fix confirmed on the X13 only | Docks and external monitors | Acceptance run, then fixes | G1 |
 | 13 | Screen sharing portal (ScreenCast) enabled | partial. Strict backend drafted, disabled until outline, PipeWire and lock cases are checked | Video calls | Verification runs | G7 |
@@ -55,9 +55,9 @@ KScreen (rotation and auto-rotate), the portal setting `org.kde.TabletMode`
 | T1 | Detect available and engaged (switch events, touch and pointer devices, 500 ms debounce) and publish them over `mytop_form_factor_v1` | done (G3) |
 | T2 | `org.kde.KWin.TabletModeManager` answered on the session bus so KScreen and the portal work unmodified | done in the KWin facade; X13 acceptance open |
 | T3 | Touch window policy: new windows open maximized on the touch profile, tablet window chooser from the left edge | done; the docked profile is only ever requested, never detected |
-| T4 | User override auto, on or off, persisted, with a toggle in Lavender Settings and the tray | **missing**. The protocol has the override request; nothing writes or persists it |
-| T5 | Dock detection: attach or detach of a keyboard or mouse moves between touch and docked, the way a Surface keyboard cover does | **missing** |
-| T6 | Auto-rotate from the accelerometer (iio-sensor-proxy) applied as an output transform, with a rotation lock | **missing** |
+| T4 | User override auto, on or off, persisted, with a toggle in Lavender Settings and the tray | **override persisted in unstable 120.2** (`~/.config/mytop/tablet-mode`). The settings and tray toggle are open |
+| T5 | Dock detection | **done in unstable 133.1**: tablet mode with an external display is the docked profile; the tablet switch already follows keyboard detach |
+| T6 | Auto-rotate from the accelerometer (iio-sensor-proxy) with a rotation lock | **done in unstable 128.1**; lock file `~/.config/mytop/rotation-lock`; needs the X13 or a convertible to verify |
 | T7 | On-screen keyboard that appears when a text field gains focus and hides on blur (G8) | partial, input-method v1 design only |
 | T8 | Touch edge gestures: bottom edge home, top edge notifications, right edge overview (G9; left edge chooser is done) | partial |
 | T9 | Internal keyboard and touchpad ignored while engaged | to verify; libinput does this for devices that group with the switch |
