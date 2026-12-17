@@ -91,3 +91,11 @@ engine-contract, mytop-containers, the native runtime repository.
 Work in rank order, one small piece at a time, on `develop`. Shared code goes in
 a shared library with a checked-in API spec. Format and file specs live next to
 the code that reads them. Builds and tests run in CI only.
+
+## Priority order from the owner (2026-12-17)
+
+1. Display management and scaling. Design: tracker `coordination/design/lavender/display-management-and-scaling.md`.
+2. Power. Design: tracker `coordination/design/lavender/power-management.md`.
+3. Then the rest of this list (dark mode, input settings, and so on).
+
+Design notes and shared context live in the tracker repo, not here. This file stays the gap list.
