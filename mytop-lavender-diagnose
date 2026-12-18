@@ -1,0 +1,51 @@
+#!/bin/sh
+# One report for a Lavender problem: which build runs, whether the power daemon is up,
+# what the compositor saved for the displays, and which process crashed and how.
+# Run it in a terminal inside the Lavender session. Read-only; prints text to paste back.
+say() { printf '%-30s %s\n' "$1" "$2"; }
+have() { command -v "$1" >/dev/null 2>&1; }
+dir=$(dirname "$0")
+
+echo "== Build"
+for p in onii-lavender-desktop onii-carabiner lavender-session lavender-workspace onii-lavender-power lavender-settings lavender-containers; do
+    say "$p" "$(rpm -q "$p" 2>/dev/null | head -1)"
+done
+say "Session" "${XDG_SESSION_DESKTOP:-?} on ${XDG_SESSION_TYPE:-?}"
+say "Login cgroup" "$(cut -d: -f3 /proc/self/cgroup 2>/dev/null | head -1)"
+
+echo "== Power"
+say "Power daemon process" "$(pgrep -a lavender-powerd 2>/dev/null | head -1 || true)"
+say "Stock Power Devil process" "$(pgrep -a -x powerdevil 2>/dev/null | head -1 || true)"
+say "LAVENDER_POWER_STOCK" "${LAVENDER_POWER_STOCK:-unset}"
+say "lavender-powerd installed" "$([ -x /usr/libexec/lavender-powerd ] && echo yes || echo no)"
+if [ -x "$dir/mytop-lavender-power-check" ]; then "$dir/mytop-lavender-power-check" 2>&1 | sed 's/^/  /'; fi
+
+echo "== Displays saved by the compositor"
+for root in "${XDG_CONFIG_HOME:-}" "$HOME/.config" "$HOME/.local/share/lavender/session/config"; do
+    [ -n "$root" ] || continue
+    for f in output-setups output-layout; do
+        path=$root/mytop/$f
+        [ -e "$path" ] && say "$path" "$(stat -c '%s bytes, changed %y' "$path" | cut -c1-60)"
+    done
+done
+say "Config root in this session" "${XDG_CONFIG_HOME:-unset}"
+if have busctl; then
+    busctl --user call org.mytop.Carabiner /org/mytop/Carabiner org.mytop.Carabiner.Displays GetDisplays 2>&1 | cut -c1-400 | sed 's/^/  /'
+fi
+
+echo "== Crashes (this boot)"
+if have coredumpctl; then
+    coredumpctl list --no-pager --since "$(uptime -s)" 2>&1 | tail -25 | sed 's/^/  /'
+    for exe in mytop-compositor plasmashell lavender-powerd drkonqi; do
+        found=$(coredumpctl list --no-pager --since "$(uptime -s)" "$exe" 2>/dev/null | tail -n +2 | tail -1)
+        [ -n "$found" ] && { echo "-- newest $exe crash"; coredumpctl info --no-pager "$exe" 2>/dev/null | head -45 | sed 's/^/  /'; }
+    done
+else
+    echo "  coredumpctl is not installed"
+fi
+
+echo "== Log lines (this boot)"
+if have journalctl; then
+    journalctl -b --no-pager -o short-precise 2>/dev/null \
+        | grep -E 'mytop-compositor|plasmashell|lavender-powerd|drkonqi|coredump|Notification' | tail -60 | cut -c1-260 | sed 's/^/  /'
+fi
