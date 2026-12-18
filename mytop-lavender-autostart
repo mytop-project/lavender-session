@@ -15,6 +15,14 @@
 # out there unless LAVENDER_AUTOSTART_POWER=1.
 skip=" org.kde.plasmashell.desktop polkit-kde-authentication-agent-1.desktop pam_kwallet_init.desktop org.kde.plasma-fallback-session-restore.desktop at-spi-dbus-bus.desktop xdg-user-dirs.desktop geoclue-demo-agent.desktop "
 if [ "${MYTOP_LAVENDER_NESTED:-}" = 1 ] && [ "${LAVENDER_AUTOSTART_POWER:-}" != 1 ]; then
+    skip="$skip powerdevil.desktop lavender-power.desktop "
+fi
+# Lavender's own power daemon (onii-lavender-power, a fork of Power Devil) replaces the
+# stock one in a Lavender session. Only one daemon may own org.kde.Solid.PowerManagement.
+# LAVENDER_POWER_STOCK=1 goes back to stock Power Devil; so does a missing fork.
+if [ "${LAVENDER_POWER_STOCK:-}" = 1 ] || [ ! -x /usr/libexec/lavender-powerd ]; then
+    skip="$skip lavender-power.desktop "
+else
     skip="$skip powerdevil.desktop "
 fi
 
