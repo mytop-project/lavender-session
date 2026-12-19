@@ -55,6 +55,29 @@ lavender_kxkbrc() {
     return 1
 }
 
+# Container tools are not Plasma state. Podman, Distrobox and Toolbox keep
+# their image/container store and configuration under the XDG directories, so
+# a private XDG root would give Lavender an empty, separate set of containers:
+# boxes made in a stock session would vanish here and the other way round.
+# The private root therefore links these directories to the host's own. An
+# existing real directory is left alone and reported, never replaced.
+lavender_share_host_stores() { # lavender_share_host_stores ROOT HOST_DATA HOST_CONFIG
+    for item in "data containers $2" "data distrobox $2" "data toolbox $2" \
+                "config containers $3" "config distrobox $3" "config toolbox $3"; do
+        set -- "$1" "$2" "$3" $item
+        kind=$4 name=$5 host=$6
+        case "$host" in /*) ;; *) continue ;; esac
+        [ -L "$1/$kind/$name" ] && continue
+        if [ -e "$1/$kind/$name" ]; then
+            printf 'Lavender keeps its own %s/%s; the host copy %s is not shared. Remove it to share.\n' \
+                "$kind" "$name" "$host/$name" >&2
+            continue
+        fi
+        (umask 077; mkdir -p -- "$host/$name") 2>/dev/null &&
+            ln -s -- "$host/$name" "$1/$kind/$name"
+    done
+}
+
 lavender_enter_environment() { # lavender_enter_environment ROOT
     root=$1
     host_data_home=${XDG_DATA_HOME:-${HOME:+$HOME/.local/share}}
@@ -74,6 +97,7 @@ lavender_enter_environment() { # lavender_enter_environment ROOT
     # Plasma state. Record the host directory before it is replaced.
     LAVENDER_HOST_CONFIG_HOME=${XDG_CONFIG_HOME:-${HOME:+$HOME/.config}}
     export LAVENDER_HOST_CONFIG_HOME
+    lavender_share_host_stores "$root" "$host_data_home" "$LAVENDER_HOST_CONFIG_HOME"
     export XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data
     export XDG_STATE_HOME=$root/state XDG_CACHE_HOME=$root/cache
     export XDG_DATA_DIRS="$lavender_prefix/share:$host_data_dirs$extra"
