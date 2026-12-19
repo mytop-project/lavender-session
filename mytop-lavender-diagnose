@@ -30,22 +30,36 @@ for root in "${XDG_CONFIG_HOME:-}" "$HOME/.config" "$HOME/.local/share/lavender/
 done
 say "Config root in this session" "${XDG_CONFIG_HOME:-unset}"
 if have busctl; then
-    busctl --user call org.mytop.Carabiner /org/mytop/Carabiner org.mytop.Carabiner.Displays GetDisplays 2>&1 | cut -c1-400 | sed 's/^/  /'
+    busctl --user call org.mytop.Carabiner /org/mytop/Carabiner org.mytop.Carabiner GetDisplays 2>&1 | cut -c1-400 | sed 's/^/  /'
 fi
 
 echo "== Crashes (this boot)"
 if have coredumpctl; then
-    coredumpctl list --no-pager --since "$(uptime -s)" 2>&1 | tail -25 | sed 's/^/  /'
-    for exe in mytop-compositor plasmashell lavender-powerd drkonqi; do
-        found=$(coredumpctl list --no-pager --since "$(uptime -s)" "$exe" 2>/dev/null | tail -n +2 | tail -1)
-        [ -n "$found" ] && { echo "-- newest $exe crash"; coredumpctl info --no-pager "$exe" 2>/dev/null | head -45 | sed 's/^/  /'; }
+    since=$(uptime -s)
+    coredumpctl list --no-pager --since "$since" 2>&1 | tail -25 | sed 's/^/  /'
+    # One stack summary for every program that crashed, newest dump of each.
+    for exe in $(coredumpctl list --no-legend --no-pager --since "$since" 2>/dev/null | awk '{for (i = 1; i <= NF; i++) if ($i ~ /^\//) { print $i; break }}' | sort -u | head -8); do
+        echo "-- newest crash of $exe"
+        coredumpctl info --no-pager "$exe" 2>/dev/null | grep -E 'Signal:|Command Line:|Module |Message:|#[0-9]+ ' | head -24 | cut -c1-200 | sed 's/^/  /'
     done
 else
     echo "  coredumpctl is not installed"
 fi
+say "Crash report socket" "$([ -S "${XDG_RUNTIME_DIR:-/nonexistent}/drkonqi-coredump-launcher" ] && echo present || echo MISSING)"
+say "Session env for crash reports" "$([ -r "${XDG_RUNTIME_DIR:-/nonexistent}/lavender/session.env" ] && echo present || echo MISSING)"
 
-echo "== Log lines (this boot)"
-if have journalctl; then
-    journalctl -b --no-pager -o short-precise 2>/dev/null \
-        | grep -E 'mytop-compositor|plasmashell|lavender-powerd|drkonqi|coredump|Notification' | tail -60 | cut -c1-260 | sed 's/^/  /'
+echo "== This session's own log (compositor and helpers)"
+state=${XDG_STATE_HOME:-$HOME/.local/state}
+if [ -r "$state/lavender-session.log" ]; then
+    echo "-- display, power, notification and crash lines"
+    grep -i -E 'display|layout|power|notif|crash|abort|error|could not|did not' "$state/lavender-session.log" | tail -60 | cut -c1-240 | sed 's/^/  /'
+    echo "-- the previous session"
+    [ -r "$state/lavender-session.log.1" ] && grep -i -E 'display|layout|power|notif|crash|abort|error|could not|did not' "$state/lavender-session.log.1" | tail -30 | cut -c1-240 | sed 's/^/  /'
+else
+    echo "  no session log yet (this build writes it from the next login)"
 fi
+for f in "$state"/lavender-autostart/*.log; do
+    [ -s "$f" ] || continue
+    echo "-- ${f##*/} (helper output this session)"
+    tail -12 "$f" | cut -c1-240 | sed 's/^/  /'
+done

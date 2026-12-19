@@ -29,6 +29,7 @@ install:
 	chmod 644 "$(DESTDIR)$(SESSIONDIR)/mytop-native-lavender.desktop"
 	install -D -m 644 mytop-preview.svg "$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/mytop-preview.svg"
 	install -m 644 lavender-wallpaper.svg "$(DESTDIR)$(SESSION_DATADIR)/"
+	install -D -m 644 systemd/10-lavender-session.conf "$(DESTDIR)$(PREFIX)/lib/systemd/user/drkonqi-coredump-launcher@.service.d/10-lavender-session.conf"
 
 check:
 	@for f in mytop-lavender-shell mytop-lavender-launcher mytop-lavender-lock mytop-lavender-autostart mytop-lavender-env mytop-lavender-power-check mytop-lavender-diagnose; do /bin/sh -n "$$f" || exit 1; done

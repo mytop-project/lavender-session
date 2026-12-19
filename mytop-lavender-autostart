@@ -26,6 +26,42 @@ else
     skip="$skip powerdevil.desktop "
 fi
 
+# Crash reports. DrKonqi's system side hands every crash to a launcher that systemd starts for the
+# user, outside this session's private bus and display. Start its socket (stock Plasma does this
+# through plasma-workspace.target) and publish where this session is, in a file the packaged
+# drop-in for drkonqi-coredump-launcher@.service reads. Without the file nothing changes, so a
+# stock Plasma login is untouched. Direct logins only: a nested preview is not the user's desktop.
+if [ "${MYTOP_LAVENDER_NESTED:-}" != 1 ] && [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
+    envdir=$XDG_RUNTIME_DIR/lavender
+    if (
+        umask 077
+        mkdir -p "$envdir" || exit 1
+        : > "$envdir/session.env.new" || exit 1
+        for name in WAYLAND_DISPLAY DBUS_SESSION_BUS_ADDRESS XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP XDG_SESSION_TYPE \
+            DISPLAY XDG_DATA_DIRS XDG_CONFIG_DIRS XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME; do
+            eval "value=\${$name:-}"
+            [ -z "$value" ] || printf '%s="%s"\n' "$name" "$value" >> "$envdir/session.env.new"
+        done
+        mv -f "$envdir/session.env.new" "$envdir/session.env"
+    ); then
+        if command -v systemctl >/dev/null 2>&1 && [ -e /usr/lib/systemd/user/drkonqi-coredump-launcher.socket ]; then
+            systemctl --user start drkonqi-coredump-launcher.socket >/dev/null 2>&1 ||
+                printf '%s\n' 'Lavender autostart: could not start the crash report socket' >&2
+        fi
+    fi
+fi
+
+# Each helper keeps its own log for this session, so a helper that fails can be read afterwards.
+logdir=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}/lavender-autostart
+if [ -n "${logdir%/lavender-autostart}" ] && mkdir -p "$logdir" 2>/dev/null; then :; else logdir=; fi
+
+# Stock Plasma starts these after the notification service through systemd ordering. Here they start
+# beside the shell, and an application that notifies before plasmashell is up can fail at once
+# (kdeconnectd aborted at every login). Wait, up to 30 s, for org.freedesktop.Notifications.
+# The power daemon does not wait: the battery applet watches for it.
+wait_for_notifications='n=0; while [ "$n" -lt 60 ] && ! busctl --user --no-pager list 2>/dev/null | grep -q "^org.freedesktop.Notifications "; do sleep 0.5; n=$((n+1)); done; '
+command -v busctl >/dev/null 2>&1 || wait_for_notifications=
+
 nl='
 '
 oldifs=$IFS
@@ -66,7 +102,11 @@ for dir in $dirs; do
         command=$(sed -n 's/^Exec=//p' "$file" | head -n 1 | sed -E 's/ %[a-zA-Z]//g')
         [ -n "$command" ] || continue
         printf 'Lavender autostart: %s\n' "$id" >&2
-        (setsid sh -c "$command" </dev/null >/dev/null 2>&1 &)
+        waits=$wait_for_notifications
+        case "$id" in lavender-power.desktop|powerdevil.desktop) waits= ;; esac
+        out=/dev/null
+        [ -z "$logdir" ] || out=$logdir/${id%.desktop}.log
+        (setsid sh -c "$waits$command" </dev/null >"$out" 2>&1 &)
     done
     IFS=:
 done
