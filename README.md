@@ -166,8 +166,12 @@ session only:
   `/usr/lib/lavender/etc/xdg` to `XDG_CONFIG_DIRS`, keeping the host's
   directories and Flatpak exports after them so installed applications still
   appear;
-- starts the compositor and shell under `dbus-run-session`. The bus address
-  inherited from the login is discarded;
+- runs the compositor and shell on the user's login session bus (tracker
+  #1004), through `mytop-lavender-bus-run`. That wrapper reports bus names that
+  another session already owns (it never stops them), publishes the variables
+  below to bus-activated services while the session runs, and puts the host's
+  values back when it ends. A nested preview, `LAVENDER_PRIVATE_BUS=1` or a
+  login with no user bus still uses a private bus (`dbus-run-session`);
 - points `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and
   `XDG_CACHE_HOME` at `~/.local/share/lavender/session/{config,data,state,cache}`
   (`nested` instead of `session` for a nested preview, and a `-mobile` suffix
@@ -190,15 +194,21 @@ Shared with stock Plasma, read-only:
   `windowcast-launchers`, `enable-screencast`). They are not Plasma state.
 - System-wide files: `/etc/xdg`, `/usr/share` and the stock Plasma packages.
 
-Trade-offs of the private D-Bus session:
+Trade-offs of the login bus (private-bus sessions, nested previews, behave as
+before):
 
-- Activation cannot reach units or services of the login's user bus. Anything
-  that Lavender needs is started on demand from `/usr/share/dbus-1/services`
-  and Lavender's own `share` directory. Services that are normally one per
-  user (portals, notification daemon, kded, kglobalacceld) run a second copy
-  while a stock session is also logged in, which is the reason for the
-  separate bus. The document portal cannot mount the same FUSE directory twice,
-  so Flatpak document access is limited while both sessions run at once.
+- Services that are one per user (portals, notification daemon, kded,
+  kglobalacceld) are shared with the login bus. A stock session that is still
+  running owns those names, so Lavender logs the owner and starts without that
+  feature instead of stopping it. Log out of the other desktop first.
+- Services the bus starts on demand do not inherit Lavender's environment. The
+  wrapper publishes the XDG roots, `XDG_DATA_DIRS`, `XDG_CONFIG_DIRS`, `PATH`
+  and the library and plugin paths while Lavender runs and restores the host's
+  values at exit (also after SIGTERM). After a crash or power loss the values
+  stay published until the user manager stops, which a normal logout does.
+- The Lavender-only service file in `<prefix>/share/dbus-1/services`
+  (`org.kde.KSplash`, a no-op) is not seen by the login bus, so the stock
+  splash service may start.
 - The system bus, logind, PipeWire and PolicyKit are shared, so audio,
   power, networking and authentication keep working.
 - Applications that keep their settings under `XDG_CONFIG_HOME` start with

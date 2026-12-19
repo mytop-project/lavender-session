@@ -1,0 +1,79 @@
+#!/bin/sh
+# Runs the Lavender session on the user's login D-Bus session bus (tracker #1004).
+# Not run directly: mytop-session starts it, after mytop-lavender-env has set the
+# session environment. It does three things around the compositor:
+#   1. reports which bus names Lavender needs are already owned (never kills);
+#   2. publishes Lavender's directories to bus-activated services while the
+#      session runs, because services the bus starts do not inherit them;
+#   3. puts the host's values back when the session ends, so a KDE session that
+#      follows on the same bus does not start services with Lavender's files.
+# Usage: mytop-lavender-bus-run COMMAND [ARGS...]
+set -u
+
+vars=${LAVENDER_ACTIVATION_VARS:-}
+log() { printf 'lavender-bus: %s\n' "$*" >&2; }
+
+# 1. Names this session claims. An owner here is another session's leftover or
+# another desktop; Lavender starts without that feature rather than stopping it.
+check_names() {
+    command -v busctl >/dev/null 2>&1 || return 0
+    for name in org.kde.KWin org.kde.kglobalaccel org.freedesktop.ScreenSaver org.kde.screensaver \
+        org.freedesktop.Notifications org.kde.StatusNotifierWatcher org.kde.Solid.PowerManagement \
+        org.kde.ScreenBrightness org.mytop.Carabiner; do
+        if info=$(busctl --user --no-pager status "$name" 2>/dev/null); then
+            pid=$(printf '%s\n' "$info" | sed -n 's/^PID=//p' | head -n 1)
+            comm=$(printf '%s\n' "$info" | sed -n 's/^Comm=//p' | head -n 1)
+            log "$name is already owned by pid ${pid:-?} (${comm:-?}); that feature may not start in this session"
+        fi
+    done
+}
+
+# 2/3. Set a list of NAME=VALUE pairs in the bus activation environment.
+update_activation() { # update_activation prefix  (empty: the session's own values; LAVENDER_RESTORE_: the host's)
+    command -v dbus-update-activation-environment >/dev/null 2>&1 || return 1
+    prefix=$1
+    set --
+    for var in $vars; do
+        eval "set -- \"\$@\" \"\$var=\${$prefix$var:-}\""
+    done
+    [ "$#" -gt 0 ] || return 0
+    dbus-update-activation-environment "$@"
+}
+
+restore() {
+    [ -n "${restored:-}" ] && return 0
+    restored=1
+    update_activation LAVENDER_RESTORE_ || log 'could not restore the bus activation environment'
+    rm -f -- "${XDG_RUNTIME_DIR:-/nonexistent}/lavender/activation-published" 2>/dev/null || :
+}
+
+[ "$#" -gt 0 ] || { log 'no command given'; exit 2; }
+check_names
+
+# A session that crashed before restoring leaves a marker; undo it first so the
+# values captured now are the host's.
+marker=${XDG_RUNTIME_DIR:-/nonexistent}/lavender/activation-published
+if [ -e "$marker" ]; then
+    log 'the previous Lavender session did not restore the activation environment; this session restores the host values when it ends'
+fi
+if update_activation ""; then
+    mkdir -p -- "${XDG_RUNTIME_DIR:-/nonexistent}/lavender" 2>/dev/null && : > "$marker" 2>/dev/null || :
+else
+    log 'could not publish the Lavender directories to bus-activated services'
+fi
+
+trap 'restore' EXIT
+"$@" &
+child=$!
+for sig in TERM INT HUP; do
+    trap "kill -$sig $child 2>/dev/null" "$sig"
+done
+status=0
+while :; do
+    wait "$child"
+    status=$?
+    # A trapped signal interrupts wait; keep waiting until the child is gone.
+    kill -0 "$child" 2>/dev/null || break
+done
+restore
+exit "$status"
