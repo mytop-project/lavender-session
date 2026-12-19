@@ -73,8 +73,8 @@ lavender_share_host_stores() { # lavender_share_host_stores ROOT HOST_DATA HOST_
                 "$kind" "$name" "$host/$name" >&2
             continue
         fi
-        (umask 077; mkdir -p -- "$host/$name") 2>/dev/null &&
-            ln -s -- "$host/$name" "$1/$kind/$name"
+        (umask 077; mkdir -p -- "$host/$name" "$1/$kind") 2>/dev/null &&
+            ln -s -- "$host/$name" "$1/$kind/$name" 2>/dev/null || :
     done
 }
 
