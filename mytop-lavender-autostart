@@ -51,6 +51,27 @@ if [ "${MYTOP_LAVENDER_NESTED:-}" != 1 ] && [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -
     fi
 fi
 
+# Graphical session target. Stock Plasma gets graphical-session.target from plasma-workspace.target;
+# without it xdg-desktop-portal.service fails ("Dependency failed") and every helper that registers
+# with the portal logs "Failed to register with host portal". Services that systemd starts on bus
+# demand see the user manager's environment, not this one, so the session's display and desktop
+# variables are imported first. mytop-lavender-bus-run stops the target and puts the host's values
+# back when the session ends. Direct logins on the login bus only: a nested preview shares the
+# host's graphical-session.target, and stopping a BindsTo target there would stop the host's.
+if [ "${MYTOP_LAVENDER_NESTED:-}" != 1 ] && [ "${LAVENDER_PRIVATE_BUS:-}" != 1 ] &&
+    [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -d "$XDG_RUNTIME_DIR" ] && command -v systemctl >/dev/null 2>&1 &&
+    [ -e /usr/lib/systemd/user/lavender-session.target ]; then
+    mkdir -p "$XDG_RUNTIME_DIR/lavender" 2>/dev/null
+    : > "$XDG_RUNTIME_DIR/lavender/target-started" 2>/dev/null
+    if systemctl --user import-environment WAYLAND_DISPLAY DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP \
+        XDG_SESSION_TYPE XDG_SESSION_DESKTOP XDG_DATA_DIRS XDG_CONFIG_DIRS >/dev/null 2>&1 &&
+        systemctl --user start lavender-session.target >/dev/null 2>&1; then
+        printf '%s\n' 'Lavender autostart: graphical session target is up' >&2
+    else
+        printf '%s\n' 'Lavender autostart: could not start lavender-session.target; portal services will not start' >&2
+    fi
+fi
+
 # Each helper keeps its own log for this session, so a helper that fails can be read afterwards.
 logdir=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}/lavender-autostart
 if [ -n "${logdir%/lavender-autostart}" ] && mkdir -p "$logdir" 2>/dev/null; then :; else logdir=; fi
@@ -59,7 +80,10 @@ if [ -n "${logdir%/lavender-autostart}" ] && mkdir -p "$logdir" 2>/dev/null; the
 # beside the shell, and an application that notifies before plasmashell is up can fail at once
 # (kdeconnectd aborted at every login). Wait, up to 30 s, for org.freedesktop.Notifications.
 # The power daemon does not wait: the battery applet watches for it.
-wait_for_notifications='n=0; while [ "$n" -lt 60 ] && ! busctl --user --no-pager list 2>/dev/null | grep -q "^org.freedesktop.Notifications "; do sleep 0.5; n=$((n+1)); done; '
+# It also waits for org.kde.StatusNotifierWatcher (the shell's tray): a helper that starts before it
+# falls back to a legacy tray icon, and xwaylandvideobridge then looped, opening bus connections
+# until the login bus ran out of descriptors (tracker #1006). Stock Plasma starts them after the shell.
+wait_for_notifications='n=0; while [ "$n" -lt 60 ]; do l=$(busctl --user --no-pager list 2>/dev/null); if printf "%s\n" "$l" | grep -q "^org.freedesktop.Notifications " && printf "%s\n" "$l" | grep -q "^org.kde.StatusNotifierWatcher "; then break; fi; sleep 0.5; n=$((n+1)); done; '
 command -v busctl >/dev/null 2>&1 || wait_for_notifications=
 
 nl='
@@ -106,7 +130,11 @@ for dir in $dirs; do
         case "$id" in lavender-power.desktop|powerdevil.desktop) waits= ;; esac
         out=/dev/null
         [ -z "$logdir" ] || out=$logdir/${id%.desktop}.log
-        (setsid sh -c "$waits$command" </dev/null >"$out" 2>&1 &)
+        # A helper that leaks bus connections must not use up the login bus's descriptors (the broker's
+        # soft limit is 1024, one per connection): cap each helper's own, so it fails alone.
+        cap=${LAVENDER_AUTOSTART_NOFILE:-512}
+        limit='cur=$(ulimit -Sn); case $cur in unlimited) ulimit -Sn '$cap' 2>/dev/null;; *) [ "$cur" -le '$cap' ] || ulimit -Sn '$cap' 2>/dev/null;; esac; '
+        (setsid sh -c "$limit$waits$command" </dev/null >"$out" 2>&1 &)
     done
     IFS=:
 done

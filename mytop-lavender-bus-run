@@ -45,6 +45,29 @@ restore() {
     restored=1
     update_activation LAVENDER_RESTORE_ || log 'could not restore the bus activation environment'
     rm -f -- "${XDG_RUNTIME_DIR:-/nonexistent}/lavender/activation-published" 2>/dev/null || :
+    stop_target
+}
+
+# mytop-lavender-autostart starts lavender-session.target (which brings up graphical-session.target)
+# and imports the session's display and desktop variables into the user manager. Undo both, so a
+# KDE session that follows starts with a clean manager. The marker says this session did it.
+stop_target() {
+    marker=${XDG_RUNTIME_DIR:-/nonexistent}/lavender/target-started
+    [ -e "$marker" ] || return 0
+    rm -f -- "$marker" 2>/dev/null || :
+    command -v systemctl >/dev/null 2>&1 || return 0
+    systemctl --user stop lavender-session.target >/dev/null 2>&1 || log 'could not stop lavender-session.target'
+    systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP \
+        XDG_SESSION_TYPE XDG_SESSION_DESKTOP >/dev/null 2>&1 || :
+    # The two directory lists had host values before the session imported its own over them.
+    for var in XDG_DATA_DIRS XDG_CONFIG_DIRS; do
+        eval "value=\${LAVENDER_RESTORE_$var:-}"
+        if [ -n "$value" ]; then
+            systemctl --user set-environment "$var=$value" >/dev/null 2>&1 || :
+        else
+            systemctl --user unset-environment "$var" >/dev/null 2>&1 || :
+        fi
+    done
 }
 
 [ "$#" -gt 0 ] || { log 'no command given'; exit 2; }

@@ -1,0 +1,12 @@
+# Lavender only. Stock Plasma reaches graphical-session.target through plasma-workspace.target;
+# Lavender has no such target, so services that need it (xdg-desktop-portal has
+# Requisite=graphical-session.target) failed with "Dependency failed" at every login.
+# Started by mytop-lavender-autostart on a direct login and stopped by mytop-lavender-bus-run
+# when the session ends. Never started for a nested preview: stopping it would stop the
+# host desktop's graphical-session.target. Same shape as the stock sway-session.target.
+[Unit]
+Description=Lavender session
+Documentation=man:systemd.special(7)
+BindsTo=graphical-session.target
+Wants=graphical-session-pre.target
+After=graphical-session-pre.target

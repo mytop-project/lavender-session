@@ -29,6 +29,7 @@ install:
 	chmod 644 "$(DESTDIR)$(SESSIONDIR)/mytop-native-lavender.desktop"
 	install -D -m 644 mytop-preview.svg "$(DESTDIR)$(DATADIR)/icons/hicolor/scalable/apps/mytop-preview.svg"
 	install -m 644 lavender-wallpaper.svg "$(DESTDIR)$(SESSION_DATADIR)/"
+	install -D -m 644 systemd/lavender-session.target "$(DESTDIR)$(PREFIX)/lib/systemd/user/lavender-session.target"
 	install -D -m 644 systemd/10-lavender-session.conf "$(DESTDIR)$(PREFIX)/lib/systemd/user/drkonqi-coredump-launcher@.service.d/10-lavender-session.conf"
 
 check:
