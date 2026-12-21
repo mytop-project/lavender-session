@@ -137,46 +137,54 @@ package under `/usr/lib/lavender` (a package-owned directory in the atomic
 of it), installed at the same relative path as the stock file it stands in
 for:
 
-| Package | Lavender copy | Stock counterpart |
+| Package | Lavender files under `/usr/lib/lavender` | KDE original (untouched) |
 | --- | --- | --- |
-| `lavender-shell` | `bin/plasmashell`, `bin/lavender-adapters-v1` | `/usr/bin/plasmashell` |
-| `lavender-libkworkspace` | `lib64/libkworkspace6.so.6*`, QML `org.kde.kworkspace` | `/usr/lib64/libkworkspace6.so.6*`, same QML module |
-| `lavender-libtaskmanager` | `lib64/libtaskmanager.so.6*`, QML `org.kde.taskmanager` | stock `libtaskmanager`, same QML module |
-| `lavender-kicker-plugin` | QML `org.kde.plasma.private.kicker` | stock `kicker` QML plugin |
-| `lavender-workspace` | meta package requiring the four above | none |
+| `lavender-shell` | `bin/plasmashell` (started by absolute path), QML `com.oniimediaworks.rainbow.shell` | `/usr/bin/plasmashell` |
+| `lavender-libkworkspace` | `librainbow-workspace.so.1`, QML `com.oniimediaworks.rainbow.workspace`, `.sessions` | `libkworkspace6`, `org.kde.kworkspace`, `org.kde.plasma.private.sessions` |
+| `lavender-libtaskmanager` | `librainbow-taskmanager.so.1`, QML `com.oniimediaworks.rainbow.taskmanager` | `libtaskmanager`, `org.kde.taskmanager` |
+| `lavender-kicker-plugin` | QML `com.oniimediaworks.rainbow.kicker` | `org.kde.plasma.private.kicker` |
+| `lavender-desktop` (repo lavender-desktop) | shell package `com.oniimediaworks.lavender.desktop`, applets `com.oniimediaworks.lavender.*` | `org.kde.plasma.desktop`, `org.kde.plasma.kickoff` and others |
 
-Rule: inside a Lavender session `mytop-lavender-env` puts the prefix first in
-`PATH`, `LD_LIBRARY_PATH`, `QML_IMPORT_PATH`, `QML2_IMPORT_PATH`,
-`QT_PLUGIN_PATH`, `XDG_DATA_DIRS` and `XDG_CONFIG_DIRS`. A path that exists
-under the prefix wins; every other path falls through to stock. To swap one
-more stock piece for our fork, add a package that installs that piece at its
-stock-relative path under `/usr/lib/lavender`. Nothing else changes, stock
-Plasma and its configuration are not touched, and removing the package falls
-back to stock. Everything not in the table (Plasma Workspace's other parts,
-libplasma, Plasma Desktop, KWin, KDE Frameworks, Qt, KDE applications) is
-consumed from the host unchanged.
+Rule (tracker #1013): no Lavender file has a KDE name, "even if they're the same code with only a
+single line changed" (Mech). KDE and Lavender coexist on one install: KDE processes never load a
+Lavender library, module or applet, and Lavender's own processes find Lavender's through RUNPATH
+and their own QML and plugin paths. Everything not in the table (Plasma Workspace's other parts,
+libplasma, Plasma Desktop's other applets, KWin, KDE Frameworks, Qt, KDE applications) is consumed
+from the host unchanged.
 
 `mytop-session --native-lavender` sources `mytop-lavender-env` and, for this
 session only:
 
-- puts `/usr/lib/lavender/bin` first in `PATH`, `/usr/lib/lavender/lib64` first
-  in `LD_LIBRARY_PATH` and `/usr/lib/lavender/lib64/qt6/qml` first in
-  `QML_IMPORT_PATH` and `QML2_IMPORT_PATH`;
+- adds `/usr/lib/lavender/lib64/qt6/qml` to `QML_IMPORT_PATH` and
+  `QML2_IMPORT_PATH` and `/usr/lib/lavender/lib64/qt6/plugins` to
+  `QT_PLUGIN_PATH`, for Lavender's own processes (the names there are unique, so
+  nothing is replaced); `PATH` and `LD_LIBRARY_PATH` are not changed;
 - prepends `/usr/lib/lavender/share` to `XDG_DATA_DIRS` and
   `/usr/lib/lavender/etc/xdg` to `XDG_CONFIG_DIRS`, keeping the host's
   directories and Flatpak exports after them so installed applications still
   appear;
 - runs the compositor and shell on the user's login session bus (tracker
-  #1004), through `mytop-lavender-bus-run`. That wrapper reports bus names that
-  another session already owns (it never stops them), publishes the variables
-  below to bus-activated services while the session runs, and puts the host's
-  values back when it ends. A nested preview, `LAVENDER_PRIVATE_BUS=1` or a
-  login with no user bus still uses a private bus (`dbus-run-session`);
+  #1004), through `mytop-lavender-bus-run`. That wrapper refuses to start while
+  another desktop of this user holds the bus or the graphical session (one desktop
+  at a time, like two Plasma sessions; it tells that desktop why), reports bus
+  names that another session already owns (it never stops them), publishes only
+  the XDG roots and directory lists to bus-activated services while the session
+  runs, and puts the host's values back when it ends. A nested preview,
+  `LAVENDER_PRIVATE_BUS=1` or a login with no user bus still uses a private bus
+  (`dbus-run-session`);
 - points `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and
   `XDG_CACHE_HOME` at `~/.local/share/lavender/session/{config,data,state,cache}`
   (`nested` instead of `session` for a nested preview, and a `-mobile` suffix
   for Lilac). Stock Plasma's `~/.config/plasma*`, `kdeglobals`, `kwinrc`,
-  KScreen data and caches are not read or written.
+  KScreen data and caches are not read or written;
+- links the shared stores into that root (below).
+
+Shared with KDE (tracker #1013, section D), linked to the host's own: KDE Connect
+(`~/.config/kdeconnect`: one identity and one set of pairings), KWallet
+(`~/.local/share/kwalletd`), keyrings, Flatpak user installs, Trash, user fonts, user app
+launchers (`~/.local/share/applications`) and the container stores. A private copy Lavender made
+earlier is moved aside to `NAME.lavender-DATE`, never deleted. A nested preview does not share
+KDE Connect, the wallet or keyrings, and does not start `kdeconnectd`.
 
 A stock Plasma session of the same user does not see any of this: the
 variables exist only in the process tree that `mytop-session` starts, the
@@ -202,10 +210,11 @@ before):
   running owns those names, so Lavender logs the owner and starts without that
   feature instead of stopping it. Log out of the other desktop first.
 - Services the bus starts on demand do not inherit Lavender's environment. The
-  wrapper publishes the XDG roots, `XDG_DATA_DIRS`, `XDG_CONFIG_DIRS`, `PATH`
-  and the library and plugin paths while Lavender runs and restores the host's
-  values at exit (also after SIGTERM). After a crash or power loss the values
-  stay published until the user manager stops, which a normal logout does.
+  wrapper publishes the XDG roots, `XDG_DATA_DIRS` and `XDG_CONFIG_DIRS` while
+  Lavender runs and restores the host's values at exit (also after SIGTERM).
+  After a crash or power loss the values stay published until the next
+  Lavender login or until the user manager stops. Library and QML paths are never
+  published; paths left by older builds are cleaned at the next Lavender login.
 - The Lavender-only service file in `<prefix>/share/dbus-1/services`
   (`org.kde.KSplash`, a no-op) is not seen by the login bus, so the stock
   splash service may start.

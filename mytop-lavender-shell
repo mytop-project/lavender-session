@@ -38,9 +38,28 @@ esac
 # (Power Devil, kaccess, ...) beside the shell. Close the compositor's private
 # socket descriptors in the helper. Desktop only: Lilac keeps its own list.
 lavender_autostart=/usr/share/mytop-session/mytop-lavender-autostart
-if [ "${MYTOP_LAVENDER_SHELL_PLUGIN:-org.kde.plasma.desktop}" = org.kde.plasma.desktop ] &&
-    [ -x "$lavender_autostart" ]; then
+lavender_desktop=false
+case "${MYTOP_LAVENDER_SHELL_PLUGIN:-com.oniimediaworks.lavender.desktop}" in
+    com.oniimediaworks.lavender.desktop) lavender_desktop=true ;;
+esac
+if "$lavender_desktop" && [ -x "$lavender_autostart" ]; then
     "$lavender_autostart" 3>&- 4>&- &
+fi
+
+# Lavender's shell package and applets have their own ids since tracker #1013. Carry an
+# existing desktop layout over once: the layout file follows the shell package id, and the
+# forked applets' ids change. The old file stays as it was.
+if "$lavender_desktop"; then
+    config=${XDG_CONFIG_HOME:-}
+    old=$config/mytop-org.kde.plasma.desktop-appletsrc
+    new=$config/mytop-com.oniimediaworks.lavender.desktop-appletsrc
+    case "$config" in
+        /*) if [ -f "$old" ] && [ ! -e "$new" ]; then
+                sed -E 's/^(plugin=)org\.kde\.plasma\.(kickoff|kicker|taskmanager|icontasks|windowlist|showdesktop|minimizeall|lock_logout)$/\1com.oniimediaworks.lavender.\2/' \
+                    "$old" > "$new.tmp" && mv -f "$new.tmp" "$new" &&
+                    printf '%s\n' 'Lavender carried the desktop layout over to its own shell package.' >&2
+            fi ;;
+    esac
 fi
 
 set -- "$lavender_exec" -platform wayland --no-respawn

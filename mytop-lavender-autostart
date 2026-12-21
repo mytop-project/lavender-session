@@ -17,6 +17,11 @@ skip=" org.kde.plasmashell.desktop polkit-kde-authentication-agent-1.desktop pam
 if [ "${MYTOP_LAVENDER_NESTED:-}" = 1 ] && [ "${LAVENDER_AUTOSTART_POWER:-}" != 1 ]; then
     skip="$skip powerdevil.desktop lavender-power.desktop "
 fi
+# A nested preview runs beside the host desktop's own KDE Connect daemon, and does not share its
+# identity (tracker #1013, section D): a second daemon would fight over the same devices.
+if [ "${MYTOP_LAVENDER_NESTED:-}" = 1 ]; then
+    skip="$skip org.kde.kdeconnect.daemon.desktop "
+fi
 # Lavender's own power daemon (onii-lavender-power, a fork of Power Devil) replaces the
 # stock one in a Lavender session. Only one daemon may own org.kde.Solid.PowerManagement.
 # LAVENDER_POWER_STOCK=1 goes back to stock Power Devil; so does a missing fork.

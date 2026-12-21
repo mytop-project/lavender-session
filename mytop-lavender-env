@@ -4,10 +4,12 @@
 # lavender_enter_environment runs, and only inside the Lavender session
 # process tree, so a stock Plasma session of the same user is never touched.
 #
-# Lavender's own files live under @LAVENDER_PREFIX@ (the
-# lavender-workspace packages). The host's stock Plasma, KDE Frameworks,
-# Qt and KDE applications are used as installed. Where a Lavender file and a
-# stock file have the same name, the Lavender one wins inside the session only.
+# Lavender's own files live under @LAVENDER_PREFIX@ (the lavender-workspace and
+# lavender-desktop packages). The host's stock Plasma, KDE Frameworks, Qt and KDE
+# applications are used as installed. No Lavender file has a stock file's name
+# (tracker #1013): Lavender's libraries are found through RUNPATH, and the QML
+# and plugin paths below only add Lavender's own modules and applets. Nothing
+# about libraries or paths is published to services the login bus starts.
 
 lavender_prefix=@LAVENDER_PREFIX@
 
@@ -55,23 +57,53 @@ lavender_kxkbrc() {
     return 1
 }
 
-# Container tools are not Plasma state. Podman, Distrobox and Toolbox keep
-# their image/container store and configuration under the XDG directories, so
-# a private XDG root would give Lavender an empty, separate set of containers:
-# boxes made in a stock session would vanish here and the other way round.
-# The private root therefore links these directories to the host's own. An
-# existing real directory is left alone and reported, never replaced.
+# Shared state (tracker #1013, section D). Settings stay per desktop; what is an
+# identity on the network, a store of secrets or the user's own installed data
+# is shared with the host, because a private copy breaks it: two KDE Connect
+# identities and pairing sets, a wallet the login does not unlock, Flatpak user
+# installs that vanish, files trashed in one desktop that the other cannot
+# restore, fonts and app launchers (Steam shortcuts, AppImages) that show in one
+# menu only, and containers made in one desktop missing in the other.
+# The private root links these directories to the host's own. A real directory
+# Lavender made earlier is moved aside to NAME.lavender-DATE (never deleted).
+# A nested preview runs beside the host desktop's own daemons on another bus, so
+# it does not share the identity and secret stores (marked "own" below).
+lavender_shared_stores='
+config kdeconnect own
+data kwalletd own
+data keyrings own
+data flatpak
+data Trash
+data fonts
+data applications
+data containers
+data distrobox
+data toolbox
+config containers
+config distrobox
+config toolbox
+'
 lavender_share_host_stores() { # lavender_share_host_stores ROOT HOST_DATA HOST_CONFIG
-    for item in "data containers $2" "data distrobox $2" "data toolbox $2" \
-                "config containers $3" "config distrobox $3" "config toolbox $3"; do
-        set -- "$1" "$2" "$3" $item
-        kind=$4 name=$5 host=$6
+    lavender_store_nested=false
+    case "${1%/}" in */nested|*/nested-*) lavender_store_nested=true ;; esac
+    lavender_store_stamp=$(date +%Y%m%d-%H%M%S 2>/dev/null || echo old)
+    printf '%s\n' "$lavender_shared_stores" | while read -r kind name own; do
+        [ -n "$kind" ] || continue
+        case "$kind" in data) host=$2 ;; config) host=$3 ;; *) continue ;; esac
         case "$host" in /*) ;; *) continue ;; esac
-        [ -L "$1/$kind/$name" ] && continue
-        if [ -e "$1/$kind/$name" ]; then
-            printf 'Lavender keeps its own %s/%s; the host copy %s is not shared. Remove it to share.\n' \
-                "$kind" "$name" "$host/$name" >&2
-            continue
+        if [ "$own" = own ] && "$lavender_store_nested"; then continue; fi
+        if [ -L "$1/$kind/$name" ]; then
+            [ "$(readlink -- "$1/$kind/$name")" = "$host/$name" ] && continue
+            rm -f -- "$1/$kind/$name" 2>/dev/null || continue
+        elif [ -e "$1/$kind/$name" ]; then
+            if mv -- "$1/$kind/$name" "$1/$kind/$name.lavender-$lavender_store_stamp" 2>/dev/null; then
+                printf 'Lavender shares %s with the host now; its own copy was moved to %s\n' \
+                    "$host/$name" "$1/$kind/$name.lavender-$lavender_store_stamp" >&2
+            else
+                printf 'Lavender could not move its own %s/%s aside; the host copy %s is not shared.\n' \
+                    "$kind" "$name" "$host/$name" >&2
+                continue
+            fi
         fi
         (umask 077; mkdir -p -- "$host/$name" "$1/$kind") 2>/dev/null &&
             ln -s -- "$host/$name" "$1/$kind/$name" 2>/dev/null || :
@@ -100,7 +132,9 @@ lavender_enter_environment() { # lavender_enter_environment ROOT
     # The login bus starts services on demand with its own environment, not
     # this one. mytop-lavender-bus-run publishes these variables while the
     # session runs and puts the host's values (recorded here) back afterwards.
-    LAVENDER_ACTIVATION_VARS="XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_DIRS XDG_CONFIG_DIRS PATH LD_LIBRARY_PATH QML_IMPORT_PATH QML2_IMPORT_PATH QT_PLUGIN_PATH"
+    # Only the XDG roots: stock services read Lavender's settings, but never load
+    # Lavender's files in place of their own (tracker #1013).
+    LAVENDER_ACTIVATION_VARS="XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_DATA_DIRS XDG_CONFIG_DIRS"
     export LAVENDER_ACTIVATION_VARS
     LAVENDER_RESTORE_XDG_CONFIG_HOME=$LAVENDER_HOST_CONFIG_HOME
     LAVENDER_RESTORE_XDG_DATA_HOME=$host_data_home
@@ -108,22 +142,17 @@ lavender_enter_environment() { # lavender_enter_environment ROOT
     LAVENDER_RESTORE_XDG_CACHE_HOME=${XDG_CACHE_HOME:-${HOME:+$HOME/.cache}}
     LAVENDER_RESTORE_XDG_DATA_DIRS=$host_data_dirs
     LAVENDER_RESTORE_XDG_CONFIG_DIRS=$host_config_dirs
-    LAVENDER_RESTORE_PATH=$PATH
-    LAVENDER_RESTORE_LD_LIBRARY_PATH=${LD_LIBRARY_PATH:-}
-    LAVENDER_RESTORE_QML_IMPORT_PATH=${QML_IMPORT_PATH:-}
-    LAVENDER_RESTORE_QML2_IMPORT_PATH=${QML2_IMPORT_PATH:-}
-    LAVENDER_RESTORE_QT_PLUGIN_PATH=${QT_PLUGIN_PATH:-}
     export LAVENDER_RESTORE_XDG_CONFIG_HOME LAVENDER_RESTORE_XDG_DATA_HOME LAVENDER_RESTORE_XDG_STATE_HOME \
-        LAVENDER_RESTORE_XDG_CACHE_HOME LAVENDER_RESTORE_XDG_DATA_DIRS LAVENDER_RESTORE_XDG_CONFIG_DIRS \
-        LAVENDER_RESTORE_PATH LAVENDER_RESTORE_LD_LIBRARY_PATH LAVENDER_RESTORE_QML_IMPORT_PATH \
-        LAVENDER_RESTORE_QML2_IMPORT_PATH LAVENDER_RESTORE_QT_PLUGIN_PATH
+        LAVENDER_RESTORE_XDG_CACHE_HOME LAVENDER_RESTORE_XDG_DATA_DIRS LAVENDER_RESTORE_XDG_CONFIG_DIRS
     lavender_share_host_stores "$root" "$host_data_home" "$LAVENDER_HOST_CONFIG_HOME"
     export XDG_CONFIG_HOME=$root/config XDG_DATA_HOME=$root/data
     export XDG_STATE_HOME=$root/state XDG_CACHE_HOME=$root/cache
     export XDG_DATA_DIRS="$lavender_prefix/share:$host_data_dirs$extra"
     export XDG_CONFIG_DIRS="$lavender_prefix/etc/xdg:$host_config_dirs"
-    export PATH="$lavender_prefix/bin:$PATH"
-    export LD_LIBRARY_PATH="$lavender_prefix/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    # No PATH or LD_LIBRARY_PATH change: Lavender starts its shell by absolute
+    # path and its binaries find the Rainbow libraries through RUNPATH. The QML
+    # and plugin paths add the Rainbow modules and Lavender's applets for this
+    # session's own processes; their names are unique, so they replace nothing.
     qml="$lavender_prefix/lib64/qt6/qml"
     export QML_IMPORT_PATH="$qml${QML_IMPORT_PATH:+:$QML_IMPORT_PATH}"
     export QML2_IMPORT_PATH="$qml${QML2_IMPORT_PATH:+:$QML2_IMPORT_PATH}"

@@ -1,9 +1,12 @@
 #!/bin/sh
 # Runs the Lavender session on the user's login D-Bus session bus (tracker #1004).
 # Not run directly: mytop-session starts it, after mytop-lavender-env has set the
-# session environment. It does three things around the compositor:
+# session environment. Around the compositor it:
+#   0. refuses to start while another desktop of this user holds the login bus
+#      or the graphical session (tracker #1013: one login bus, one desktop at a
+#      time, like two Plasma sessions), and tells that desktop why;
 #   1. reports which bus names Lavender needs are already owned (never kills);
-#   2. publishes Lavender's directories to bus-activated services while the
+#   2. publishes Lavender's XDG directories to bus-activated services while the
 #      session runs, because services the bus starts do not inherit them;
 #   3. puts the host's values back when the session ends, so a KDE session that
 #      follows on the same bus does not start services with Lavender's files.
@@ -70,7 +73,62 @@ stop_target() {
     done
 }
 
+# 0. Another desktop of this user. KDE and Lavender share the user manager (lingering
+# keeps it between logins) and the login bus, so they take turns, never run together.
+# A graphical-session.target that this session's marker says Lavender started is the
+# leftover of a Lavender session that crashed: stop it and go on.
+other_desktop() {
+    if command -v busctl >/dev/null 2>&1 &&
+        busctl --user --no-pager status org.kde.plasmashell >/dev/null 2>&1; then
+        echo 'a Plasma shell owns org.kde.plasmashell'; return 0
+    fi
+    command -v systemctl >/dev/null 2>&1 || return 1
+    for unit in plasma-workspace.target plasma-plasmashell.service plasma-kwin_wayland.service; do
+        if systemctl --user is-active --quiet "$unit" 2>/dev/null; then echo "$unit is active"; return 0; fi
+    done
+    if systemctl --user is-active --quiet graphical-session.target 2>/dev/null; then
+        if [ -e "${XDG_RUNTIME_DIR:-/nonexistent}/lavender/target-started" ]; then
+            log 'stopping the graphical session target left by a Lavender session that did not end cleanly'
+            stop_target
+            return 1
+        fi
+        echo 'graphical-session.target is active'; return 0
+    fi
+    return 1
+}
+
+# Builds before tracker #1013 published library and QML paths to bus activation, and a session
+# that crashed left them there. Take out any entry that points into the Lavender prefix.
+clear_legacy_paths() {
+    command -v systemctl >/dev/null 2>&1 || return 0
+    command -v dbus-update-activation-environment >/dev/null 2>&1 || return 0
+    env=$(systemctl --user show-environment 2>/dev/null) || return 0
+    prefix=${LAVENDER_PREFIX:-/usr/lib/lavender}
+    set --
+    for var in PATH LD_LIBRARY_PATH QML_IMPORT_PATH QML2_IMPORT_PATH QT_PLUGIN_PATH; do
+        value=$(printf '%s\n' "$env" | sed -n "s|^$var=||p" | head -n 1)
+        case ":$value:" in *":$prefix/"*) ;; *) continue ;; esac
+        cleaned=$(printf '%s\n' "$value" | tr ':' '\n' | grep -v "^$prefix/" | paste -sd: -)
+        set -- "$@" "$var=$cleaned"
+        log "removed Lavender's entries from $var in the bus activation environment"
+    done
+    [ "$#" -gt 0 ] || return 0
+    dbus-update-activation-environment "$@" || log 'could not clean the bus activation environment'
+}
+
 [ "$#" -gt 0 ] || { log 'no command given'; exit 2; }
+if why=$(other_desktop); then
+    log "not starting: this account is already in another desktop ($why). Log out of it, then log in to Lavender."
+    if command -v busctl >/dev/null 2>&1; then
+        busctl --user --no-pager --timeout=2 call org.freedesktop.Notifications /org/freedesktop/Notifications \
+            org.freedesktop.Notifications Notify 'susssasa{sv}i' Lavender 0 dialog-warning \
+            'Lavender did not start' \
+            'This account is already logged in to this desktop. Log out of it first, then log in to Lavender.' \
+            0 0 -1 >/dev/null 2>&1 || :
+    fi
+    exit 1
+fi
+clear_legacy_paths
 check_names
 
 # A session that crashed before restoring leaves a marker; undo it first so the
