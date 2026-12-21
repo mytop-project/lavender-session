@@ -63,15 +63,22 @@ lavender_kxkbrc() {
 # identities and pairing sets, a wallet the login does not unlock, Flatpak user
 # installs that vanish, files trashed in one desktop that the other cannot
 # restore, fonts and app launchers (Steam shortcuts, AppImages) that show in one
-# menu only, and containers made in one desktop missing in the other.
+# menu only, containers made in one desktop missing in the other, and KDE services
+# that a full KDE install starts with graphical-session.target running twice with
+# separate state (KUnifiedPush registering a second push identity, Baloo building
+# a second index of the same files).
 # The private root links these directories to the host's own. A real directory
 # Lavender made earlier is moved aside to NAME.lavender-DATE (never deleted).
 # A nested preview runs beside the host desktop's own daemons on another bus, so
-# it does not share the identity and secret stores (marked "own" below).
+# it does not share the identity and secret stores (marked "own" below). Entries
+# marked "file" are single files (a missing host file is created empty first).
 lavender_shared_stores='
 config kdeconnect own
 data kwalletd own
 data keyrings own
+config KDE/kunifiedpush-distributor.conf own,file
+data baloo own
+config baloofilerc own,file
 data flatpak
 data Trash
 data fonts
@@ -87,11 +94,11 @@ lavender_share_host_stores() { # lavender_share_host_stores ROOT HOST_DATA HOST_
     lavender_store_nested=false
     case "${1%/}" in */nested|*/nested-*) lavender_store_nested=true ;; esac
     lavender_store_stamp=$(date +%Y%m%d-%H%M%S 2>/dev/null || echo old)
-    printf '%s\n' "$lavender_shared_stores" | while read -r kind name own; do
+    printf '%s\n' "$lavender_shared_stores" | while read -r kind name flags; do
         [ -n "$kind" ] || continue
         case "$kind" in data) host=$2 ;; config) host=$3 ;; *) continue ;; esac
         case "$host" in /*) ;; *) continue ;; esac
-        if [ "$own" = own ] && "$lavender_store_nested"; then continue; fi
+        case ",$flags," in *,own,*) "$lavender_store_nested" && continue ;; esac
         if [ -L "$1/$kind/$name" ]; then
             [ "$(readlink -- "$1/$kind/$name")" = "$host/$name" ] && continue
             rm -f -- "$1/$kind/$name" 2>/dev/null || continue
@@ -105,8 +112,11 @@ lavender_share_host_stores() { # lavender_share_host_stores ROOT HOST_DATA HOST_
                 continue
             fi
         fi
-        (umask 077; mkdir -p -- "$host/$name" "$1/$kind") 2>/dev/null &&
-            ln -s -- "$host/$name" "$1/$kind/$name" 2>/dev/null || :
+        case ",$flags," in
+            *,file,*) (umask 077; mkdir -p -- "$(dirname -- "$host/$name")" "$(dirname -- "$1/$kind/$name")" &&
+                        { [ -e "$host/$name" ] || : > "$host/$name"; }) 2>/dev/null ;;
+            *) (umask 077; mkdir -p -- "$host/$name" "$(dirname -- "$1/$kind/$name")") 2>/dev/null ;;
+        esac && ln -s -- "$host/$name" "$1/$kind/$name" 2>/dev/null || :
     done
 }
 

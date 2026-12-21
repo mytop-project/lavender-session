@@ -72,6 +72,10 @@ if [ "${MYTOP_LAVENDER_NESTED:-}" != 1 ] && [ "${LAVENDER_PRIVATE_BUS:-}" != 1 ]
         XDG_SESSION_TYPE XDG_SESSION_DESKTOP XDG_DATA_DIRS XDG_CONFIG_DIRS >/dev/null 2>&1 &&
         systemctl --user start lavender-session.target >/dev/null 2>&1; then
         printf '%s\n' 'Lavender autostart: graphical session target is up' >&2
+        # Units on this install that hang on graphical-session.target start with it (tracker #1013,
+        # step 9). Record them, so a KDE service that came up in a Lavender login can be told apart.
+        wants=$(systemctl --user show -p Wants --value graphical-session.target 2>/dev/null)
+        [ -z "$wants" ] || printf 'Lavender autostart: graphical-session.target also started: %s\n' "$wants" >&2
     else
         printf '%s\n' 'Lavender autostart: could not start lavender-session.target; portal services will not start' >&2
     fi

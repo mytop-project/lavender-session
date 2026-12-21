@@ -182,9 +182,13 @@ session only:
 Shared with KDE (tracker #1013, section D), linked to the host's own: KDE Connect
 (`~/.config/kdeconnect`: one identity and one set of pairings), KWallet
 (`~/.local/share/kwalletd`), keyrings, Flatpak user installs, Trash, user fonts, user app
-launchers (`~/.local/share/applications`) and the container stores. A private copy Lavender made
+launchers (`~/.local/share/applications`), the container stores, and the state of the two KDE
+services a full KDE install starts with `graphical-session.target` (KUnifiedPush's push identity
+`~/.config/KDE/kunifiedpush-distributor.conf`, Baloo's index `~/.local/share/baloo` and
+`~/.config/baloofilerc`), so they act the same in both desktops instead of keeping a second identity
+or a second index. A private copy Lavender made
 earlier is moved aside to `NAME.lavender-DATE`, never deleted. A nested preview does not share
-KDE Connect, the wallet or keyrings, and does not start `kdeconnectd`.
+KDE Connect, the wallet, keyrings, KUnifiedPush or Baloo, and does not start `kdeconnectd`.
 
 A stock Plasma session of the same user does not see any of this: the
 variables exist only in the process tree that `mytop-session` starts, the
