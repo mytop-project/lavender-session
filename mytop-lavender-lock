@@ -1,6 +1,14 @@
 #!/bin/sh
-# Carabiner supervises the foreground locker; ignore other sessions’ swaylock options.
-if [ "${MYTOP_LAVENDER_SHELL_PLUGIN:-}" = org.kde.plasma.mobileshell ]; then
+# Carabiner supervises the foreground locker on a private connection (WAYLAND_SOCKET).
+# Lavender's lock screen is KDE's greeter holding Carabiner's session lock (rainbow-screenlocker,
+# tracker #1020), with Lavender's shell package for its look. swaylock stays for the mobile profile
+# and for installs without the greeter; it ignores other sessions' swaylock options.
+shell=${MYTOP_LAVENDER_SHELL_PLUGIN:-com.oniimediaworks.lavender.desktop}
+greeter=/usr/libexec/rainbow-screenlocker-greet
+if [ "$shell" = org.kde.plasma.mobileshell ]; then
     exec swaylock --config /dev/null
+fi
+if [ -x "$greeter" ]; then
+    exec "$greeter" --immediateLock --shell "$shell"
 fi
 exec swaylock --config /dev/null --scaling solid_color --color 242238 --ring-color AAA4E6
