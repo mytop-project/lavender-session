@@ -185,7 +185,8 @@ Shared with KDE (tracker #1013, section D), linked to the host's own: KDE Connec
 launchers (`~/.local/share/applications`), the container stores, and the state of the two KDE
 services a full KDE install starts with `graphical-session.target` (KUnifiedPush's push identity
 `~/.config/KDE/kunifiedpush-distributor.conf`, Baloo's index `~/.local/share/baloo` and
-`~/.config/baloofilerc`), so they act the same in both desktops instead of keeping a second identity
+`~/.config/baloofilerc`), and the lock screen's settings (`~/.config/kscreenlockerrc`: greeter theme,
+wallpaper, timeouts), so they act the same in both desktops instead of keeping a second identity
 or a second index. A private copy Lavender made
 earlier is moved aside to `NAME.lavender-DATE`, never deleted. A nested preview does not share
 KDE Connect, the wallet, keyrings, KUnifiedPush or Baloo, and does not start `kdeconnectd`.

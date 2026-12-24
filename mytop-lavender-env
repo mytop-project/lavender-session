@@ -79,6 +79,7 @@ data keyrings own
 config KDE/kunifiedpush-distributor.conf own,file
 data baloo own
 config baloofilerc own,file
+config kscreenlockerrc file
 data flatpak
 data Trash
 data fonts
