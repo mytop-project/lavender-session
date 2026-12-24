@@ -36,14 +36,20 @@ esac
 # shell argument so apps it launches can still choose their own Qt backend.
 # Lavender has no systemd user units, so start the XDG autostart helpers
 # (Power Devil, kaccess, ...) beside the shell. Close the compositor's private
-# socket descriptors in the helper. Desktop only: Lilac keeps its own list.
+# socket descriptors in the helper, and drop WAYLAND_SOCKET too: with it still set, every Qt helper
+# tried the closed descriptor instead of WAYLAND_DISPLAY and kdeconnectd aborted at every login
+# ("Failed to create wl_display (Bad file descriptor)", tracker #1006/#1017). Desktop only: Lilac
+# keeps its own list.
 lavender_autostart=/usr/share/mytop-session/mytop-lavender-autostart
 lavender_desktop=false
 case "${MYTOP_LAVENDER_SHELL_PLUGIN:-com.oniimediaworks.lavender.desktop}" in
     com.oniimediaworks.lavender.desktop) lavender_desktop=true ;;
 esac
 if "$lavender_desktop" && [ -x "$lavender_autostart" ]; then
-    "$lavender_autostart" 3>&- 4>&- &
+    (
+        unset WAYLAND_SOCKET
+        exec "$lavender_autostart" 3>&- 4>&-
+    ) &
 fi
 
 # Lavender's shell package and applets have their own ids since tracker #1013. Carry an
