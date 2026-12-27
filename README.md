@@ -172,6 +172,12 @@ session only:
   runs, and puts the host's values back when it ends. A nested preview,
   `LAVENDER_PRIVATE_BUS=1` or a login with no user bus still uses a private bus
   (`dbus-run-session`);
+- starts the native desktop shell (not Lilac, nested previews, the compositor or
+  locker) in a user-manager scope when a user-owned login bus is available, so
+  direct application children can join delegated container scopes. The shell
+  retains its selected session bus and Wayland descriptor. Without a user
+  manager the private-bus fallback still starts, with a diagnostic and limited
+  container integration;
 - points `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` and
   `XDG_CACHE_HOME` at `~/.local/share/lavender/session/{config,data,state,cache}`
   (`nested` instead of `session` for a nested preview, and a `-mobile` suffix

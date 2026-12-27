@@ -1,0 +1,19 @@
+#!/bin/sh
+# Scope the native desktop shell, not the compositor or the session bus.
+set -eu
+[ "$#" -gt 0 ] || exit 2
+session_bus=${DBUS_SESSION_BUS_ADDRESS:-}
+login_bus=${XDG_RUNTIME_DIR:-}/bus
+# Keep the documented private-bus fallback usable even without a user manager.
+if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -S "$login_bus" ] || [ ! -O "$login_bus" ] ||
+    [ ! -x /usr/bin/systemd-run ] || [ -z "$session_bus" ]; then
+    printf '%s\n' 'Lavender: no user manager bus for desktop application scope; container launches may be limited.' >&2
+    exec "$@"
+fi
+login_bus=$(printf '%s' "$login_bus" | LC_ALL=C sed \
+    -e 's/%/%25/g' -e 's/,/%2C/g' -e 's/;/%3B/g' -e 's/=/%3D/g' -e 's/ /%20/g')
+# Only systemd-run uses the login bus. Preserve the selected session bus (normally
+# the login bus, optionally private), shell PID, exit status and Wayland FD.
+exec /usr/bin/env "DBUS_SESSION_BUS_ADDRESS=unix:path=$login_bus" \
+    /usr/bin/systemd-run --user --scope --quiet --expand-environment=no \
+    /usr/bin/env "DBUS_SESSION_BUS_ADDRESS=$session_bus" "$@"

@@ -72,4 +72,9 @@ set -- "$lavender_exec" -platform wayland --no-respawn
 if [ -n "${MYTOP_LAVENDER_SHELL_PLUGIN:-}" ]; then
     set -- "$@" --shell-plugin "$MYTOP_LAVENDER_SHELL_PLUGIN"
 fi
+# Native desktop applications need a user-manager cgroup for delegated libpod scopes.
+# Nested previews, Lilac, the compositor and locker keep their existing placement.
+if [ "${MYTOP_LAVENDER_NESTED:-}" != 1 ] && "$lavender_desktop"; then
+    exec "$(dirname -- "$0")/mytop-lavender-user-scope" "$@"
+fi
 exec "$@"
