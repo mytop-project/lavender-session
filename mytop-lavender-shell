@@ -40,7 +40,8 @@ esac
 # tried the closed descriptor instead of WAYLAND_DISPLAY and kdeconnectd aborted at every login
 # ("Failed to create wl_display (Bad file descriptor)", tracker #1006/#1017). Desktop only: Lilac
 # keeps its own list.
-lavender_autostart=/usr/share/mytop-session/mytop-lavender-autostart
+lavender_helper_dir=$(dirname -- "$0")
+lavender_autostart=$lavender_helper_dir/mytop-lavender-autostart
 lavender_desktop=false
 case "${MYTOP_LAVENDER_SHELL_PLUGIN:-com.oniimediaworks.lavender.desktop}" in
     com.oniimediaworks.lavender.desktop) lavender_desktop=true ;;
@@ -75,6 +76,6 @@ fi
 # Native desktop applications need a user-manager cgroup for delegated libpod scopes.
 # Nested previews, Lilac, the compositor and locker keep their existing placement.
 if [ "${MYTOP_LAVENDER_NESTED:-}" != 1 ] && "$lavender_desktop"; then
-    exec "$(dirname -- "$0")/mytop-lavender-user-scope" "$@"
+    exec "$lavender_helper_dir/mytop-lavender-user-scope" "$@"
 fi
 exec "$@"

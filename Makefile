@@ -4,7 +4,7 @@ DATADIR ?= $(PREFIX)/share
 SESSIONDIR ?= $(DATADIR)/wayland-sessions
 # Lavender's own Plasma files and session settings. Stock Plasma owns nothing here.
 LAVENDER_PREFIX ?= /usr/lib/lavender
-# The shared launcher is installed by mytop-session-common from the OniiDroid repository.
+# The shared launcher is installed by mytop-session-common from the Carabiner repository.
 SESSION_EXEC ?= $(BINDIR)/mytop-session
 SESSION_DATADIR ?= $(DATADIR)/mytop-session
 
@@ -34,3 +34,4 @@ install:
 
 check:
 	@for f in mytop-lavender-shell mytop-lavender-user-scope mytop-lavender-launcher mytop-lavender-lock mytop-lavender-autostart mytop-lavender-env mytop-lavender-power-check mytop-lavender-diagnose mytop-lavender-bus-run; do /bin/sh -n "$$f" || exit 1; done
+	python3 tests/portable-install.py

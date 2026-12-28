@@ -6,10 +6,42 @@ say() { printf '%-30s %s\n' "$1" "$2"; }
 have() { command -v "$1" >/dev/null 2>&1; }
 dir=$(dirname "$0")
 
+# The installed shell and helpers are the primary evidence. Package names
+# are advisory: manually installed builds and downstream packaging may differ.
+# Read the generated prefix from the adjacent installed environment helper,
+# never a distribution's guessed default.
+case "${1:-}" in
+    ''|--build-only) ;;
+    *) printf '%s\n' 'Usage: mytop-lavender-diagnose [--build-only]' >&2; exit 2 ;;
+esac
+[ "$#" -le 1 ] || exit 2
 echo "== Build"
-for p in onii-lavender-desktop onii-carabiner lavender-session lavender-workspace onii-lavender-power lavender-settings lavender-containers; do
-    say "$p" "$(rpm -q "$p" 2>/dev/null | head -1)"
+if [ -r "$dir/mytop-lavender-env" ]; then
+    . "$dir/mytop-lavender-env"
+    case "$lavender_prefix" in
+        /*) say "Lavender shell" "$([ -x "$lavender_prefix/bin/plasmashell" ] && echo present || echo MISSING) ($lavender_prefix/bin/plasmashell)" ;;
+        *) say "Lavender shell" "unknown (unconfigured prefix)" ;;
+    esac
+else
+    say "Lavender shell" "unknown (missing environment helper)"
+fi
+for helper in mytop-lavender-shell mytop-lavender-user-scope mytop-lavender-launcher mytop-lavender-autostart mytop-lavender-lock; do
+    say "$helper" "$([ -x "$dir/$helper" ] && echo present || echo MISSING)"
 done
+say "Shared launcher" "$(command -v mytop-session 2>/dev/null || echo 'not found on PATH')"
+for p in onii-lavender-desktop onii-carabiner lavender-session lavender-workspace onii-lavender-power lavender-settings lavender-containers; do
+    if have rpm && version=$(rpm -q "$p" 2>/dev/null); then
+        say "$p" "$version (rpm)"
+    elif have dpkg-query && entry=$(dpkg-query -W -f='${Status}|${Version}' "$p" 2>/dev/null) &&
+        [ "${entry%%|*}" = 'install ok installed' ]; then
+        say "$p" "${entry#*|} (dpkg)"
+    elif have pacman && version=$(pacman -Q "$p" 2>/dev/null); then
+        say "$p" "$version (pacman)"
+    else
+        say "$p" "package version not recorded"
+    fi
+done
+[ "${1:-}" != --build-only ] || exit 0
 say "Session" "${XDG_SESSION_DESKTOP:-?} on ${XDG_SESSION_TYPE:-?}"
 say "Login cgroup" "$(cut -d: -f3 /proc/self/cgroup 2>/dev/null | head -1)"
 

@@ -47,7 +47,11 @@ been done.
 
 `make install` needs absolute `PREFIX`, `BINDIR`, `DATADIR` and `LAVENDER_PREFIX`. It
 installs only Lavender files; nothing at a path that stock Plasma owns. `make check`
-runs `sh -n` on the scripts.
+runs `sh -n` on the scripts and a Python 3 staged-install regression at a non-default prefix.
+The installed `mytop-lavender-diagnose --build-only` checks the actual configured shell and
+sibling helpers without collecting session logs or requiring RPM. It reports package versions
+when RPM, dpkg or pacman knows the package, and otherwise reports that the version is not
+recorded. This is not a certification that a complete desktop can start on that distribution.
 
 Packaging is in the Carabiner repository (`packaging/mytop-desktop.spec`, subpackage
 `lavender-session`), which builds this repository next to the compositor and the shared
