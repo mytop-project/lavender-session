@@ -6,7 +6,7 @@ output=${1:-}
 # Select the session that launched the shortcut, including a nested preview.
 if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
     set -- "--address=$DBUS_SESSION_BUS_ADDRESS"
-elif [ "${MYTOP_LAVENDER_PRIVATE_BUS:-}" = 1 ] || [ "${LAVENDER_SESSION:-}" = 1 ]; then
+elif [ "${LAVENDER_PRIVATE_BUS:-}" = 1 ] || [ "${MYTOP_LAVENDER_PRIVATE_BUS:-}" = 1 ] || [ "${LAVENDER_SESSION:-}" = 1 ]; then
     # A Lavender session never talks to the user bus.
     set --
 else
@@ -21,7 +21,10 @@ if [ "$#" -gt 0 ] && command -v busctl >/dev/null 2>&1; then
         case "$reply" in
             ''|'b true') exit 0 ;;
         esac
-    elif busctl "$@" --auto-start=no --timeout=2 call org.kde.plasmashell \
+    # A generic menu can open on a different screen. Prefer the targeted
+    # fallback when available, retaining legacy shells without Fuzzel.
+    elif { [ -z "$output" ] || ! command -v fuzzel >/dev/null 2>&1; } &&
+        busctl "$@" --auto-start=no --timeout=2 call org.kde.plasmashell \
         /PlasmaShell org.kde.PlasmaShell activateLauncherMenu >/dev/null 2>&1; then
         exit 0
     fi
