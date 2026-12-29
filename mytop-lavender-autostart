@@ -125,14 +125,19 @@ for dir in $dirs; do
         case "$seen" in *" $id "*) continue ;; esac
         seen="$seen$id "
         case "$skip" in *" $id "*) continue ;; esac
-        grep -q '^Hidden=true' "$file" && continue
-        only=$(sed -n 's/^OnlyShowIn=//p' "$file" | head -n 1)
-        not=$(sed -n 's/^NotShowIn=//p' "$file" | head -n 1)
+        # Secondary actions have their own Exec and must never supply login keys.
+        entry_data=$(awk '
+            /^\[/ { main = ($0 ~ /^\[Desktop Entry\][[:space:]]*$/); next }
+            main { print }
+        ' "$file") || continue
+        printf '%s\n' "$entry_data" | grep -q '^Hidden=true' && continue
+        only=$(printf '%s\n' "$entry_data" | sed -n 's/^OnlyShowIn=//p' | head -n 1)
+        not=$(printf '%s\n' "$entry_data" | sed -n 's/^NotShowIn=//p' | head -n 1)
         if [ -n "$only" ] && ! matches "$only"; then continue; fi
         if [ -n "$not" ] && matches "$not"; then continue; fi
-        try=$(sed -n 's/^TryExec=//p' "$file" | head -n 1)
+        try=$(printf '%s\n' "$entry_data" | sed -n 's/^TryExec=//p' | head -n 1)
         if [ -n "$try" ] && ! command -v "$try" >/dev/null 2>&1; then continue; fi
-        command=$(sed -n 's/^Exec=//p' "$file" | head -n 1 | sed -E 's/ %[a-zA-Z]//g')
+        command=$(printf '%s\n' "$entry_data" | sed -n 's/^Exec=//p' | head -n 1 | sed -E 's/ %[a-zA-Z]//g')
         [ -n "$command" ] || continue
         printf 'Lavender autostart: %s\n' "$id" >&2
         waits=$wait_for_notifications
