@@ -21,9 +21,10 @@ if [ "$#" -gt 0 ] && command -v busctl >/dev/null 2>&1; then
         case "$reply" in
             ''|'b true') exit 0 ;;
         esac
+    fi
     # A generic menu can open on a different screen. Prefer the targeted
     # fallback when available, retaining legacy shells without Fuzzel.
-    elif { [ -z "$output" ] || ! command -v fuzzel >/dev/null 2>&1; } &&
+    if { [ -z "$output" ] || ! command -v fuzzel >/dev/null 2>&1; } &&
         busctl "$@" --auto-start=no --timeout=2 call org.kde.plasmashell \
         /PlasmaShell org.kde.PlasmaShell activateLauncherMenu >/dev/null 2>&1; then
         exit 0

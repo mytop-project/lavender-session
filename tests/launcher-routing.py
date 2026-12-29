@@ -33,6 +33,12 @@ exit 0
     def test_negative_reply(self):
         self.assertEqual(self.invoke("DP-2", REPLY="b false")[1:], ["fuzzel --output=DP-2"])
 
+    def test_negative_reply_without_fuzzel(self):
+        calls = self.invoke("DP-2", REPLY="b false", fuzzel=False)
+        self.assertEqual(len(calls), 2)
+        self.assertTrue(calls[0].endswith(" activateLauncherMenuOnOutput s DP-2"))
+        self.assertTrue(calls[1].endswith(" activateLauncherMenu"))
+
     def test_target_and_legacy_success(self):
         for reply in ("b true", ""):
             calls = self.invoke("DP-2", REPLY=reply)

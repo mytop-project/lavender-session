@@ -36,3 +36,4 @@ check:
 	@for f in mytop-lavender-shell mytop-lavender-user-scope mytop-lavender-launcher mytop-lavender-lock mytop-lavender-autostart mytop-lavender-env mytop-lavender-power-check mytop-lavender-diagnose mytop-lavender-bus-run; do /bin/sh -n "$$f" || exit 1; done
 	python3 tests/portable-install.py
 	python3 tests/autostart-entry.py
+	python3 tests/launcher-routing.py
