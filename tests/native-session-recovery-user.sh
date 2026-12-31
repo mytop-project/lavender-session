@@ -68,10 +68,13 @@ in_session() { # a program as an ordinary app of the Lavender session, on its pu
     ! -name "$WAYLAND_DISPLAY" -printf '%f\n' | head -n1)
   setsid env "WAYLAND_DISPLAY=$socket" "$@" &
 }
-stop_session() {
+stop_session() { # end the nested session the way a logout does: SIGTERM to its compositor
+  local pid
+  for pid in $(pgrep -u "$me" '^mytop-composit'); do kill "$pid" 2>/dev/null; done
   kill "$session_pid" 2>/dev/null
-  wait_for 30 bash -c "! kill -0 $session_pid 2>/dev/null"
+  wait_for 40 bash -c "! pgrep -u $me '^mytop-composit' && ! pgrep -u $me -x plasmashell"
   pkill -u "$me" -x dolphin 2>/dev/null
+  pkill -9 -u "$me" '^mytop-composit' 2>/dev/null
   sleep 2
 }
 
@@ -117,7 +120,7 @@ fi
 if session_logs | grep -q 'skipped rainbow-ci-removed-app.desktop: rainbow-ci-removed-app is not installed'; then
   row missing-app pass "login helper for a removed app skipped with a log line; session running"
 else
-  row missing-app fail "no skip line for the removed app's login helper"
+  row missing-app fail "no skip line for the removed app's login helper; $(session_logs | grep -c 'Lavender autostart') autostart lines; $(ls "$config/autostart" 2>&1 | flat)"
 fi
 
 echo "== Stop cleanly, then start the same profile on one monitor"
@@ -166,7 +169,7 @@ if wait_for 60 new_shell "$first"; then
     row shell-crash pass "SIGSEGV to plasmashell: started again (pid $first to $shell), compositor and ${dolphin:+dolphin }still running, desktop drew"
   fi
 else
-  row shell-crash fail "no new plasmashell 60 s after SIGSEGV; compositor $(alive "$compositor" && echo running || echo gone); $(session_logs | grep 'Lavender:' | tail -n 3 | flat)"
+  row shell-crash fail "no new plasmashell 60 s after SIGSEGV; compositor $(alive "$compositor" && echo running || echo gone); $(session_logs | grep '^Lavender: ' | tail -n 3 | flat)"
 fi
 
 echo "== More crashes within a minute reach the limit"
@@ -182,7 +185,7 @@ if wait_for 60 bash -c "! kill -0 $compositor 2>/dev/null" &&
     session_logs | grep -Eq 'Lavender shell failed \(status [0-9]+\) 3 times within 60 s; not starting it again'; then
   row start-limit pass "after 3 starts within 60 s the next crash is not started again and the session ends, as plasma-plasmashell.service"
 else
-  row start-limit fail "compositor $(alive "$compositor" && echo still running || echo gone); $(session_logs | grep 'Lavender' | tail -n 3 | flat)"
+  row start-limit fail "compositor $(alive "$compositor" && echo still running || echo gone); $(session_logs | grep '^Lavender: ' | tail -n 4 | flat)"
 fi
 stop_session
 
