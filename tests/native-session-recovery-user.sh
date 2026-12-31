@@ -7,7 +7,14 @@ out=$1
 rows="$out/rows.txt"
 : > "$rows"
 me=$(id -u)
-row() { printf '| %s | %s | %s |\n' "$1" "$2" "$3" >> "$rows"; printf '%s: %s (%s)\n' "$1" "$2" "$3"; }
+row() {
+  printf '| %s | %s | %s |\n' "$1" "$2" "$3" >> "$rows"; printf '%s: %s (%s)\n' "$1" "$2" "$3"
+  if [ "$2" = fail ]; then processes; fi
+}
+processes() { # what is running, most frequent commands first
+  echo "-- $(ps -u "$me" -o pid= | wc -l) processes of this user; most frequent:"
+  ps -u "$me" -o comm= | sort | uniq -c | sort -rn | head -n 12
+}
 flat() { tr '\n|' ' /' | cut -c1-220; }
 wait_for() { # seconds, command...
   local seconds=$1; shift
@@ -38,6 +45,7 @@ containments() { # the desktop containments Plasma saved, one "[Containments][N]
     return 1
   fi
   echo "Desktop layout file: $file" >&2
+  grep -n '^\[Containments\]\[[0-9]*\]$\|^plugin=\|^lastScreen=' "$file" | head -n 20 >&2
   awk '/^\[Containments\]\[[0-9]+\]$/ { group = $0; next }
        /^\[/ { group = "" }
        group != "" && /^plugin=/ { print group, substr($0, 8) }' "$file" | sort -u
@@ -135,6 +143,7 @@ else
   row topology pass "started and drew on one monitor after two; all $(printf '%s\n' "$before" | grep -c .) saved containments kept"
 fi
 
+processes
 echo "== An open app, then the shell crashes"
 in_session dolphin > "$out/dolphin.log" 2>&1
 dolphin=

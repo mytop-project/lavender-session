@@ -32,7 +32,8 @@ if [ "${MYTOP_LAVENDER_NESTED:-}" = 1 ] && [ "${LAVENDER_AUTOSTART_POWER:-}" != 
     skip="$skip powerdevil.desktop lavender-power.desktop "
 fi
 supervise=$(dirname -- "$0")/mytop-lavender-supervise
-[ -x "$supervise" ] || supervise=
+# LAVENDER_RESTART=0: every helper starts once, as before.
+[ -x "$supervise" ] && [ "${LAVENDER_RESTART:-1}" != 0 ] || supervise=
 session_pid=${LAVENDER_SESSION_PID:-$PPID}
 # A nested preview runs beside the host desktop's own KDE Connect daemon, and does not share its
 # identity (tracker #1013, section D): a second daemon would fight over the same devices.

@@ -50,6 +50,12 @@ Exit status 2: usage error (unknown option, missing COMMAND, non-numeric or zero
 | `mytop-lavender-shell` | `--burst 3 --interval 60 --delay 0.1 --while-pid $PPID --hand-over-socket` | plasma-workspace `plasma-plasmashell.service` (`Restart=on-failure`, `StartLimitBurst=3`, `StartLimitIntervalSec=60s`) |
 | `mytop-lavender-autostart`, entries with `X-systemd-skip=true` | `--burst 5 --interval 10 --delay 0.1 --while-pid $LAVENDER_SESSION_PID` | the helpers' own systemd units (`Restart=on-failure`, systemd's default start limit) |
 
+## Turning it off
+
+`LAVENDER_RESTART=0` in the session's environment makes both callers start their components once,
+without the supervisor (the behaviour before it existed): the session ends when the shell exits,
+and a crashed helper stays down.
+
 ## Known limit
 
 Carabiner hands the shell its private connection once per login. A shell started again

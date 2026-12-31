@@ -89,8 +89,9 @@ fi
 # socket, so the panels and desktop come back but the task manager's window list stays empty until
 # the next login (Carabiner gives the private connection only once, docs/SUPERVISE.md). A clean exit
 # (logout) ends the session.
+# LAVENDER_RESTART=0 turns this off (and the helper restarts in mytop-lavender-autostart).
 supervise=$lavender_helper_dir/mytop-lavender-supervise
-if [ -x "$supervise" ]; then
+if [ -x "$supervise" ] && [ "${LAVENDER_RESTART:-1}" != 0 ]; then
     exec "$supervise" --name 'Lavender shell' --burst 3 --interval 60 --delay 0.1 \
         --while-pid "$PPID" --hand-over-socket -- "$@"
 fi

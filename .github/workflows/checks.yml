@@ -7,28 +7,53 @@
 #                   headless sway to check recovery: a crashing shell comes back with apps still open,
 #                   repeated crashes end the session at the limit, a missing autostart program is skipped,
 #                   and the desktop layout survives a change from two monitors to one.
+# Run by hand (Actions > lavender-session checks > Run workflow, or
+# gh workflow run checks.yml --repo mytop-project/lavender-session --ref develop -f source_ref=<branch, tag or SHA>).
 name: lavender-session checks
 
 on:
-  push:
-    branches: [develop]
   workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Branch, tag or full commit to check
+        type: string
+        required: true
+        default: develop
 
 permissions:
   contents: read
 
 jobs:
+  source:
+    runs-on: ubuntu-24.04
+    outputs:
+      sha: ${{ steps.resolve.outputs.sha }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - id: resolve
+        env:
+          REQUESTED: ${{ inputs.source_ref }}
+        run: |
+          sha=$(git rev-parse HEAD)
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Checking lavender-session $sha (requested: $REQUESTED)" | tee -a "$GITHUB_STEP_SUMMARY"
+
   scripts:
+    needs: source
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
       - name: make check
         run: make check
 
   native-session:
-    needs: scripts
+    needs: [source, scripts]
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     container:
@@ -38,6 +63,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
+          ref: ${{ needs.source.outputs.sha }}
           persist-credentials: false
           path: lavender-session
       - name: Carabiner's repository file and pinned versions
@@ -50,6 +76,8 @@ jobs:
           path: carabiner
       - name: Start Lavender and check recovery
         shell: bash
+        env:
+          SOURCE_SHA: ${{ needs.source.outputs.sha }}
         run: bash lavender-session/tests/native-session-recovery.sh lavender-session carabiner/packaging recovery-out
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()

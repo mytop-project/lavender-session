@@ -91,6 +91,19 @@ class AutostartRecovery(unittest.TestCase):
             session.wait()
             subprocess.run(["pkill", "-f", f"echo x >> {starts}"], check=False)
 
+    def test_restarts_can_be_turned_off(self):
+        starts = self.root / "off-starts"
+        entry(self.apps, "rainbow-ci-off", f"X-systemd-skip=true\nExec=sh -c 'echo x >> {starts}; kill -SEGV $$'")
+        session = subprocess.Popen(["sleep", "60"])
+        try:
+            self.run_autostart(session.pid, MYTOP_LAVENDER_NESTED="1", LAVENDER_RESTART="0")
+            self.assertTrue(self.wait_for(lambda: len(self.lines(starts)) >= 1))
+            time.sleep(1)
+            self.assertEqual(len(self.lines(starts)), 1)
+        finally:
+            session.kill()
+            session.wait()
+
     def test_crash_looping_helper_stops_at_the_limit(self):
         starts = self.root / "loop-starts"
         entry(self.apps, "rainbow-ci-loop", f"X-systemd-skip=true\nExec=sh -c 'echo x >> {starts}; exit 1'")

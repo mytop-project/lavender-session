@@ -45,7 +45,7 @@ if ! make -C "$src" install PREFIX=/usr LAVENDER_PREFIX=/usr/lib/lavender > "$ou
   cat "$out/overlay.log"
   summary_fail "make install of this commit failed (overlay.log)"
 fi
-echo "${GITHUB_SHA:-this checkout}" > "$out/source.txt"
+echo "${SOURCE_SHA:-this checkout}" > "$out/source.txt"
 
 useradd -m lavender-ci
 uid=$(id -u lavender-ci)
