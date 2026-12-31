@@ -14,7 +14,7 @@
 lavender_prefix=@LAVENDER_PREFIX@
 
 lavender_require_prefix() {
-    if [ ! -x "$lavender_prefix/bin/plasmashell" ]; then
+    if [ ! -x "$lavender_prefix/bin/lavender-shell" ] && [ ! -x "$lavender_prefix/bin/plasmashell" ]; then
         printf 'Install lavender-workspace to launch %s. Stock Plasma is not used.\n' "${preview_name:-Lavender}" >&2
         return 1
     fi

@@ -25,7 +25,7 @@ class PortableInstall(unittest.TestCase):
             run(["make", "install", f"PREFIX={prefix}", f"LAVENDER_PREFIX={lavender}",
                  f"SESSION_DATADIR={data}"], cwd=SOURCE)
             diagnose = data / "mytop-lavender-diagnose"
-            shell = lavender / "bin" / "plasmashell"
+            shell = lavender / "bin" / "lavender-shell"
             shell.parent.mkdir(parents=True)
             report = run([str(diagnose), "--build-only"]).stdout
             self.assertIn("Lavender shell", report)

@@ -26,8 +26,11 @@ fi
 # Lavender runs with its own XDG roots and files (mytop-lavender-env),
 # set by mytop-session. Refuse to start a shell outside that environment.
 lavender_exec=${MYTOP_LAVENDER_EXEC:?Start Lavender through mytop-session}
+# lavender-shell is the shell's own name (tracker #1036); bin/plasmashell is its short-term alias, still
+# accepted from a launcher that predates the rename.
 case "$lavender_exec" in
-    "${LAVENDER_PREFIX:?Start Lavender through mytop-session}"/bin/plasmashell) ;;
+    "${LAVENDER_PREFIX:?Start Lavender through mytop-session}"/bin/lavender-shell) ;;
+    "$LAVENDER_PREFIX"/bin/plasmashell) ;;
     *) printf '%s\n' 'Lavender starts only its own shell.' >&2; exit 1 ;;
 esac
 
@@ -55,6 +58,26 @@ if "$lavender_desktop" && [ -x "$lavender_autostart" ]; then
         exec "$lavender_autostart" 3>&- 4>&-
     ) &
 fi
+
+# The shell's global shortcuts were stored under KDE's component name before tracker #1036. Copy that group
+# to the shell's own component once, so a changed launcher shortcut is kept; the old group stays as it was.
+config=${XDG_CONFIG_HOME:-}
+case "$config" in
+    /*) shortcuts=$config/kglobalshortcutsrc
+        if [ -f "$shortcuts" ] && grep -qx '\[plasmashell\]' "$shortcuts" &&
+            ! grep -qx '\[lavender-shell\]' "$shortcuts"; then
+            if awk '
+                /^\[/ { inside = ($0 == "[plasmashell]"); next }
+                inside && /^_k_friendly_name=/ { copy = copy "_k_friendly_name=Lavender Shell\n"; next }
+                inside { copy = copy $0 "\n" }
+                END { printf "%s", "\n[lavender-shell]\n" copy }
+            ' "$shortcuts" > "$shortcuts.lavender-shell" &&
+                cat "$shortcuts" "$shortcuts.lavender-shell" > "$shortcuts.tmp" && mv -f "$shortcuts.tmp" "$shortcuts"; then
+                printf '%s\n' 'Lavender carried the shell shortcuts over to its own name (lavender-shell).' >&2
+            fi
+            rm -f "$shortcuts.lavender-shell" "$shortcuts.tmp"
+        fi ;;
+esac
 
 # Lavender's shell package and applets have their own ids since tracker #1013. Carry an
 # existing desktop layout over once: the layout file follows the shell package id, and the

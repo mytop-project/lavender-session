@@ -39,3 +39,4 @@ check:
 	python3 tests/launcher-routing.py
 	python3 tests/supervise.py
 	python3 tests/autostart-recovery.py
+	python3 tests/shell-identity.py

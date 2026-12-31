@@ -19,7 +19,8 @@ echo "== Build"
 if [ -r "$dir/mytop-lavender-env" ]; then
     . "$dir/mytop-lavender-env"
     case "$lavender_prefix" in
-        /*) say "Lavender shell" "$([ -x "$lavender_prefix/bin/plasmashell" ] && echo present || echo MISSING) ($lavender_prefix/bin/plasmashell)" ;;
+        /*) say "Lavender shell" "$([ -x "$lavender_prefix/bin/lavender-shell" ] && echo present || echo MISSING) ($lavender_prefix/bin/lavender-shell)"
+            [ ! -e "$lavender_prefix/bin/plasmashell" ] || say "Old shell name" "present ($lavender_prefix/bin/plasmashell, alias until tracker #1036 removes it)" ;;
         *) say "Lavender shell" "unknown (unconfigured prefix)" ;;
     esac
 else

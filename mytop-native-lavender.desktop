@@ -2,7 +2,7 @@
 Name=Lavender (Preview)
 Comment=Preview the Lavender desktop based on KDE Plasma
 Exec="@MYTOP_SESSION_EXEC@" --native-lavender
-TryExec=@LAVENDER_PREFIX@/bin/plasmashell
+TryExec=@LAVENDER_PREFIX@/bin/lavender-shell
 Icon=mytop-preview
 Type=Application
 DesktopNames=Mytop-Lavender;Mytop;KDE;

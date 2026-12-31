@@ -82,6 +82,10 @@ other_desktop() {
         busctl --user --no-pager status org.kde.plasmashell >/dev/null 2>&1; then
         echo 'a Plasma shell owns org.kde.plasmashell'; return 0
     fi
+    if command -v busctl >/dev/null 2>&1 &&
+        busctl --user --no-pager status com.oniimediaworks.lavender-shell >/dev/null 2>&1; then
+        echo 'another Lavender shell owns com.oniimediaworks.lavender-shell'; return 0
+    fi
     command -v systemctl >/dev/null 2>&1 || return 1
     for unit in plasma-workspace.target plasma-plasmashell.service plasma-kwin_wayland.service; do
         if systemctl --user is-active --quiet "$unit" 2>/dev/null; then echo "$unit is active"; return 0; fi

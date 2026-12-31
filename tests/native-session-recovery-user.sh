@@ -28,7 +28,7 @@ wait_for() { # seconds, command...
 shot() { grim "$1" 2>> "$out/grim.log"; }
 changed() { compare -metric AE "$1" "$2" null: 2>&1 | awk 'NR == 1 { printf "%d\n", $1 }'; }
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
-shell_pid() { pgrep -u "$me" -n -x plasmashell; }
+shell_pid() { pgrep -u "$me" -n -x 'lavender-shell|plasmashell'; }
 compositor_pid() { pgrep -u "$me" -n '^mytop-composit'; }
 new_shell() { local p; p=$(shell_pid) && [ "$p" != "$1" ]; }
 drew() { # check, before.png, after.png: the screen changed by at least 1%
@@ -73,7 +73,7 @@ stop_session() { # end the nested session the way a logout does: SIGTERM to its 
   local pid
   for pid in $(pgrep -u "$me" '^mytop-composit'); do kill "$pid" 2>/dev/null; done
   kill "$session_pid" 2>/dev/null
-  wait_for 40 bash -c "! pgrep -u $me '^mytop-composit' && ! pgrep -u $me -x plasmashell"
+  wait_for 40 bash -c "! pgrep -u $me '^mytop-composit' && ! pgrep -u $me -x 'lavender-shell|plasmashell'"
   pkill -u "$me" -x dolphin 2>/dev/null
   pkill -9 -u "$me" '^mytop-composit' 2>/dev/null
   sleep 2
