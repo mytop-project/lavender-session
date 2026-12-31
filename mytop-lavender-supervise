@@ -3,7 +3,8 @@
 # systemd user units do (Restart=on-failure with a start limit). Interface: docs/SUPERVISE.md.
 #
 #   mytop-lavender-supervise [--name NAME] [--burst N] [--interval SECONDS] [--delay SECONDS]
-#                            [--while-pid PID] [--hand-over-socket] -- COMMAND [ARG...]
+#                            [--while-pid PID] [--hand-over-socket] [--private-connect HELPER]
+#                            -- COMMAND [ARG...]
 #
 # A component is started again only when it failed: a non-zero exit status, or a signal other
 # than SIGHUP, SIGINT, SIGTERM or SIGPIPE (systemd's "clean" signals). It is not started again
@@ -12,9 +13,9 @@
 # and this process then exits with the component's status.
 set -u
 
-name=component burst=5 interval=10 delay=0.1 while_pid= hand_over=false
+name=component burst=5 interval=10 delay=0.1 while_pid= hand_over=false private_connect=
 usage() {
-    printf '%s\n' 'Usage: mytop-lavender-supervise [--name NAME] [--burst N] [--interval SECONDS] [--delay SECONDS] [--while-pid PID] [--hand-over-socket] -- COMMAND [ARG...]' >&2
+    printf '%s\n' 'Usage: mytop-lavender-supervise [--name NAME] [--burst N] [--interval SECONDS] [--delay SECONDS] [--while-pid PID] [--hand-over-socket] [--private-connect HELPER] -- COMMAND [ARG...]' >&2
     exit 2
 }
 number() { case "$1" in ''|*[!0-9]*) usage ;; esac; }
@@ -26,6 +27,7 @@ while [ "$#" -gt 0 ]; do
         --delay) [ "$#" -ge 2 ] || usage; case "$2" in ''|*[!0-9.]*) usage ;; esac; delay=$2; shift 2 ;;
         --while-pid) [ "$#" -ge 2 ] || usage; number "$2"; while_pid=$2; shift 2 ;;
         --hand-over-socket) hand_over=true; shift ;;
+        --private-connect) [ "$#" -ge 2 ] || usage; private_connect=$2; shift 2 ;;
         --) shift; break ;;
         *) usage ;;
     esac
@@ -53,6 +55,25 @@ session_alive() {
 
 now() { cut -d. -f1 /proc/uptime 2>/dev/null || date +%s; }
 
+# Carabiner's channel for a fresh private connection (MYTOP_PRIVATE_RECONNECT_FD, tracker #1031/#1040). Only
+# this process keeps it: every start gets it closed, and only a restart through --private-connect uses it, so no
+# program the shell starts can ask for the shell's connection.
+reconnect_fd=
+case "${MYTOP_PRIVATE_RECONNECT_FD:-}" in
+    [5-9]) [ -e "/proc/$$/fd/$MYTOP_PRIVATE_RECONNECT_FD" ] && reconnect_fd=$MYTOP_PRIVATE_RECONNECT_FD ;;
+esac
+unset MYTOP_PRIVATE_RECONNECT_FD
+start() { # start COMMAND...: in the background, sets $child
+    if [ -n "$reconnect_fd" ] && ! "$hand_over" && [ -n "$private_connect" ] && [ -x "$private_connect" ]; then
+        MYTOP_PRIVATE_RECONNECT_FD=$reconnect_fd "$private_connect" -- "$@" &
+    elif [ -n "$reconnect_fd" ]; then
+        eval '"$@" '"$reconnect_fd"'>&- &'
+    else
+        "$@" &
+    fi
+    child=$!
+}
+
 child=
 stopping=
 forward() { # forward SIGNAL
@@ -72,12 +93,12 @@ while :; do
         [ $((t - s)) -lt "$interval" ] && recent="$recent $s"
     done
     starts="$recent $t"
-    "$@" &
-    child=$!
+    start "$@"
     if "$hand_over"; then
-        # The first start owns the compositor's private connection. Later starts reach the
-        # compositor through its public socket, so nothing here may keep the old descriptor
-        # open: the compositor has to see the first connection close when that start ends.
+        # The first start owns the compositor's private connection. Later starts get a new one
+        # through --private-connect when Carabiner offers it, and otherwise reach the compositor
+        # through its public socket, so nothing here may keep the old descriptor open: the
+        # compositor has to see the first connection close when that start ends.
         case "${WAYLAND_SOCKET:-}" in
             3) exec 3>&- ;;
             4) exec 4>&- ;;

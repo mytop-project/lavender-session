@@ -11,7 +11,8 @@ Installed as `$(SESSION_DATADIR)/mytop-lavender-supervise` (normally
 ## Synopsis
 
     mytop-lavender-supervise [--name NAME] [--burst N] [--interval SECONDS] [--delay SECONDS]
-                             [--while-pid PID] [--hand-over-socket] -- COMMAND [ARG...]
+                             [--while-pid PID] [--hand-over-socket] [--private-connect HELPER]
+                             -- COMMAND [ARG...]
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -21,6 +22,7 @@ Installed as `$(SESSION_DATADIR)/mytop-lavender-supervise` (normally
 | `--delay SECONDS` | `0.1` | Pause before a restart (`sleep` syntax; falls back to 1 s). |
 | `--while-pid PID` | none | Restart only while this process lives. Identified by PID and start time, so a reused PID or a zombie does not count. |
 | `--hand-over-socket` | off | Only the first start keeps the compositor's private Wayland connection (`WAYLAND_SOCKET`, fd 3 or 4). After that start begins, the supervisor closes its own copy and unsets the variable, so the compositor sees that connection close when the first start ends, and later starts use `WAYLAND_DISPLAY`. |
+| `--private-connect HELPER` | none | With `--hand-over-socket` and Carabiner's reconnection channel (`MYTOP_PRIVATE_RECONNECT_FD`, fd 5–9), each start after the first runs as `HELPER -- COMMAND`, with the channel, so it gets a new private connection (Carabiner's `mytop-private-connect`). A missing or non-executable HELPER: later starts use `WAYLAND_DISPLAY` as before. |
 
 Defaults are systemd's: `StartLimitBurst=5`, `StartLimitIntervalSec=10s`, `RestartSec=100ms`.
 
@@ -41,13 +43,17 @@ supervisor then exits with the component's status and starts nothing more.
 
 Log lines go to standard error and start with `Lavender: `.
 
+The reconnection channel stays with the supervisor alone: it unsets `MYTOP_PRIVATE_RECONNECT_FD` at start, every
+start gets the descriptor closed, and only HELPER gets it, for one request. So no program the shell starts can ask
+for the shell's connection.
+
 Exit status 2: usage error (unknown option, missing COMMAND, non-numeric or zero `--burst`).
 
 ## Callers and their limits
 
 | Caller | Limits | Matches |
 | --- | --- | --- |
-| `mytop-lavender-shell` | `--burst 3 --interval 60 --delay 0.1 --while-pid $PPID --hand-over-socket` | plasma-workspace `plasma-plasmashell.service` (`Restart=on-failure`, `StartLimitBurst=3`, `StartLimitIntervalSec=60s`) |
+| `mytop-lavender-shell` | `--burst 3 --interval 60 --delay 0.1 --while-pid $PPID --hand-over-socket --private-connect <libexec>/mytop-private-connect` (next to `mytop-compositor`, or `$MYTOP_PRIVATE_CONNECT`) | plasma-workspace `plasma-plasmashell.service` (`Restart=on-failure`, `StartLimitBurst=3`, `StartLimitIntervalSec=60s`) |
 | `mytop-lavender-autostart`, entries with `X-systemd-skip=true` | `--burst 5 --interval 10 --delay 0.1 --while-pid $LAVENDER_SESSION_PID` | the helpers' own systemd units (`Restart=on-failure`, systemd's default start limit) |
 
 ## Turning it off
@@ -56,10 +62,11 @@ Exit status 2: usage error (unknown option, missing COMMAND, non-numeric or zero
 without the supervisor (the behaviour before it existed): the session ends when the shell exits,
 and a crashed helper stays down.
 
-## Known limit
+## The shell's private connection after a restart
 
-Carabiner hands the shell its private connection once per login. A shell started again
-connects through the compositor's public socket: panels, desktop and launcher come back, but
-globals Carabiner offers only to the private client (the task manager's window list, workspace
-list, shell lock request, clipboard watching) stay unavailable until the next login. Lifting
-that needs Carabiner to give a restarted desktop session a new private connection.
+Carabiner first handed the shell its private connection once per login, so a shell started again
+came back on the public socket without the globals Carabiner offers only to the private client (the
+task manager's window list, workspace list, shell lock request, clipboard watching). Since tracker
+#1031/#1040 Carabiner also gives the desktop session a reconnection channel; a restart through
+`--private-connect` gets a new private connection, at most 3 within 60 s and only while no private
+client is connected. With an older Carabiner (no `MYTOP_PRIVATE_RECONNECT_FD`) the old limit stays.

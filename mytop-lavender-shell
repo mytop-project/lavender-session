@@ -15,8 +15,8 @@ if [ "${MYTOP_LAVENDER_NESTED:-}" = 1 ]; then
     # The compositor puts its private Wayland socket on fd 3 or 4.
     # Keep it in the shell process while closing it in the activation helper.
     if ! (
-        unset WAYLAND_SOCKET
-        exec dbus-update-activation-environment "$@" 3>&- 4>&-
+        unset WAYLAND_SOCKET MYTOP_PRIVATE_RECONNECT_FD
+        exec dbus-update-activation-environment "$@" 3>&- 4>&- 5>&-
     ); then
         printf '%s\n' 'Could not publish the nested display to desktop services. The preview will close.' >&2
         exit 1
@@ -54,8 +54,8 @@ if "$lavender_desktop" && [ -x "$lavender_autostart" ]; then
     LAVENDER_SESSION_PID=$$
     export LAVENDER_SESSION_PID
     (
-        unset WAYLAND_SOCKET
-        exec "$lavender_autostart" 3>&- 4>&-
+        unset WAYLAND_SOCKET MYTOP_PRIVATE_RECONNECT_FD
+        exec "$lavender_autostart" 3>&- 4>&- 5>&-
     ) &
 fi
 
@@ -108,14 +108,22 @@ fi
 # Mytop ends the session when this process exits. A shell that crashes (for example when a
 # monitor is plugged in or removed) is started again, as stock Plasma's plasma-plasmashell.service
 # does (Restart=on-failure, at most 3 starts in 60 s), so the open applications survive it. The
-# first start has the compositor's private connection; a later start connects through the public
-# socket, so the panels and desktop come back but the task manager's window list stays empty until
-# the next login (Carabiner gives the private connection only once, docs/SUPERVISE.md). A clean exit
-# (logout) ends the session.
+# first start has the compositor's private connection. A later start asks Carabiner for a new one
+# through mytop-private-connect (tracker #1031/#1040), so the task manager's window list and the
+# workspaces come back too; with an older Carabiner it connects through the public socket and those
+# stay empty until the next login (docs/SUPERVISE.md). A clean exit (logout) ends the session.
 # LAVENDER_RESTART=0 turns this off (and the helper restarts in mytop-lavender-autostart).
+private_connect=${MYTOP_PRIVATE_CONNECT:-}
+if [ -z "$private_connect" ] && compositor=$(command -v mytop-compositor 2>/dev/null); then
+    case "$compositor" in
+        */bin/mytop-compositor) private_connect=${compositor%/bin/mytop-compositor}/libexec/mytop-private-connect ;;
+    esac
+fi
 supervise=$lavender_helper_dir/mytop-lavender-supervise
 if [ -x "$supervise" ] && [ "${LAVENDER_RESTART:-1}" != 0 ]; then
     exec "$supervise" --name 'Lavender shell' --burst 3 --interval 60 --delay 0.1 \
-        --while-pid "$PPID" --hand-over-socket -- "$@"
+        --while-pid "$PPID" --hand-over-socket --private-connect "$private_connect" -- "$@"
 fi
-exec "$@"
+# Started once: nothing may ask for the shell's connection, so the channel is closed.
+unset MYTOP_PRIVATE_RECONNECT_FD
+exec "$@" 5>&-

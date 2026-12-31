@@ -128,6 +128,54 @@ exit 0
         self.assertEqual(report.read_text().strip(), "clean")
         self.assertEqual(self.count(), 2)
 
+    def run_with_channel(self, body, *options):
+        """Runs the supervisor with a reconnection channel on fd 5, as Carabiner starts the desktop session."""
+        ours, theirs = socket.socketpair(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        proc = subprocess.Popen(
+            ["sh", "-c", 'eval "exec 5>&$1 $1>&-"; shift; exec "$@"', "fd", str(theirs.fileno()),
+             str(SUPERVISE), "--hand-over-socket", *options, "--", self.component(body)],
+            env=dict(os.environ, STARTS=str(self.starts), MYTOP_PRIVATE_RECONNECT_FD="5"),
+            pass_fds=(theirs.fileno(),), stderr=subprocess.PIPE, text=True)
+        theirs.close()
+        return proc, ours
+
+    def test_restart_asks_for_a_new_private_connection(self):
+        helper = self.dir / "private-connect"
+        # Stands in for Carabiner's mytop-private-connect: asks on the channel, closes it, runs the command.
+        helper.write_text('#!/bin/sh\n[ "$MYTOP_PRIVATE_RECONNECT_FD" = 5 ] && printf connect >&5 || exit 9\n'
+                          'exec 5>&-\nunset MYTOP_PRIVATE_RECONNECT_FD\n[ "$1" = -- ] && shift\n'
+                          'VIA_HELPER=1 exec "$@"\n')
+        helper.chmod(0o755)
+        report = self.dir / "report"
+        body = f"""
+channel=no
+[ -e /proc/$$/fd/5 ] && channel=yes
+echo "$n ${{MYTOP_PRIVATE_RECONNECT_FD:-unset}} $channel ${{VIA_HELPER:-direct}}" >> {report}
+[ "$n" = 1 ] && kill -SEGV $$
+exit 0
+"""
+        proc, ours = self.run_with_channel(body, "--private-connect", str(helper))
+        ours.settimeout(10)
+        self.assertEqual(ours.recv(32), b"connect")
+        self.assertEqual(proc.wait(timeout=10), 0, proc.stderr.read())
+        ours.close()
+        # Neither start holds the channel or sees its name; only the restart went through the helper.
+        self.assertEqual(report.read_text().splitlines(), ["1 unset no direct", "2 unset no 1"])
+
+    def test_without_a_helper_the_channel_stays_with_the_supervisor(self):
+        report = self.dir / "report"
+        body = f"""
+channel=no
+[ -e /proc/$$/fd/5 ] && channel=yes
+echo "$n ${{MYTOP_PRIVATE_RECONNECT_FD:-unset}} $channel" >> {report}
+[ "$n" = 1 ] && kill -SEGV $$
+exit 0
+"""
+        proc, ours = self.run_with_channel(body, "--private-connect", str(self.dir / "missing"))
+        self.assertEqual(proc.wait(timeout=10), 0, proc.stderr.read())
+        ours.close()
+        self.assertEqual(report.read_text().splitlines(), ["1 unset no", "2 unset no"])
+
     def test_usage(self):
         for args in ([], ["--burst", "x", "--", "true"], ["--burst", "0", "--", "true"], ["--unknown"]):
             with self.subTest(args=args):
