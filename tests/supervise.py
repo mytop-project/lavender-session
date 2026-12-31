@@ -112,7 +112,8 @@ sleep 1
 exit 0
 """
         proc = subprocess.Popen(
-            ["sh", "-c", 'exec 3>&"$1"; shift; exec "$@"', "fd", str(theirs.fileno()),
+            # Move the connection to fd 3 and close the original, as the compositor's spawn does.
+            ["sh", "-c", 'eval "exec 3>&$1 $1>&-"; shift; exec "$@"', "fd", str(theirs.fileno()),
              str(SUPERVISE), "--hand-over-socket", "--", self.component(body)],
             env=dict(os.environ, STARTS=str(self.starts), WAYLAND_SOCKET="3"),
             pass_fds=(theirs.fileno(),), stderr=subprocess.PIPE, text=True)
