@@ -38,8 +38,9 @@ drew() { # check, before.png, after.png: the screen changed by at least 1%
 session_logs() { cat "$out"/session-*.log 2>/dev/null; find "$HOME/.local" -name 'lavender-session.log*' -exec cat {} + 2>/dev/null; }
 containments() { # the desktop containments Plasma saved, one "[Containments][N] plugin" per line
   local file
-  file=$(find "$HOME/.local/share/lavender/nested" "$HOME/.config" -name '*appletsrc' 2>/dev/null |
-    grep -v '/autostart/' | head -n1)
+  # The Lavender shell package's own layout file (mytop-lavender-shell names it).
+  file=$config/mytop-com.oniimediaworks.lavender.desktop-appletsrc
+  [ -f "$file" ] || file=
   if [ -z "$file" ]; then
     echo "No *appletsrc under the nested profile or ~/.config; files Plasma wrote:" >&2
     find "$HOME/.local/share/lavender/nested" "$HOME/.config" -type f -name '*rc' 2>/dev/null | head -n 40 >&2
