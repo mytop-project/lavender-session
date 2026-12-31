@@ -102,6 +102,8 @@ fi
 # Each helper keeps its own log for this session, so a helper that fails can be read afterwards.
 logdir=${XDG_STATE_HOME:-${HOME:+$HOME/.local/state}}/lavender-autostart
 if [ -n "${logdir%/lavender-autostart}" ] && mkdir -p "$logdir" 2>/dev/null; then :; else logdir=; fi
+# Helpers skipped because their program is not installed, this session (mytop-lavender-diagnose shows it).
+[ -z "$logdir" ] || : > "$logdir/skipped.log" 2>/dev/null
 
 # Stock Plasma starts these after the notification service through systemd ordering. Here they start
 # beside the shell, and an application that notifies before plasmashell is up can fail at once
@@ -176,6 +178,8 @@ for dir in $dirs; do
         [ -n "$command" ] || continue
         if ! program=$(entry_program "$command") || ! command -v "$program" >/dev/null 2>&1; then
             printf 'Lavender autostart: skipped %s: %s is not installed\n' "$id" "${program:-its program}" >&2
+            [ -z "$logdir" ] || printf 'skipped %s: %s is not installed\n' "$id" "${program:-its program}" \
+                >> "$logdir/skipped.log" 2>/dev/null
             continue
         fi
         printf 'Lavender autostart: %s\n' "$id" >&2

@@ -118,7 +118,10 @@ else
   exit 1
 fi
 
-if session_logs | grep -q 'skipped rainbow-ci-removed-app.desktop: rainbow-ci-removed-app is not installed'; then
+# The helper log folder, not the session log: the compositor and the helpers share that file, and its first
+# lines can be overwritten.
+if grep -qx 'skipped rainbow-ci-removed-app.desktop: rainbow-ci-removed-app is not installed' \
+    "$HOME/.local/share/lavender/nested/state/lavender-autostart/skipped.log" 2>/dev/null; then
   row missing-app pass "login helper for a removed app skipped with a log line; session running"
 else
   row missing-app fail "no skip line for the removed app's login helper; $(session_logs | grep -c 'Lavender autostart') autostart lines; $(ls "$config/autostart" 2>&1 | flat)"

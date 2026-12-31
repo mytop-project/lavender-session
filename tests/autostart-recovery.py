@@ -67,6 +67,11 @@ class AutostartRecovery(unittest.TestCase):
         self.assertIn("Lavender autostart: skipped absent-path.desktop: /nonexistent/rainbow-ci-helper is not installed", log)
         self.assertIn("Lavender autostart: skipped absent-env.desktop: rainbow-ci-not-installed is not installed", log)
         self.assertIn("Lavender autostart: present.desktop", log)
+        skipped = (self.root / "state/lavender-autostart/skipped.log").read_text().splitlines()
+        self.assertEqual(sorted(skipped), sorted([
+            "skipped absent.desktop: rainbow-ci-not-installed is not installed",
+            "skipped absent-path.desktop: /nonexistent/rainbow-ci-helper is not installed",
+            "skipped absent-env.desktop: rainbow-ci-not-installed is not installed"]))
         self.assertTrue(self.wait_for(marker.exists))
 
     def test_unit_backed_helper_is_started_again_after_a_crash(self):
