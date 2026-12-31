@@ -1,0 +1,59 @@
+# mytop-lavender-supervise: interface
+
+The one place Lavender restarts a session component after a failure. Both users in this
+repository call it: `mytop-lavender-shell` (the desktop shell) and `mytop-lavender-autostart`
+(login helpers that stock Plasma runs as systemd user units). Compare a change against this
+page before changing the script, and change this page with it.
+
+Installed as `$(SESSION_DATADIR)/mytop-lavender-supervise` (normally
+`/usr/share/mytop-session/`), next to the other session helpers. POSIX `sh`; needs `/proc`.
+
+## Synopsis
+
+    mytop-lavender-supervise [--name NAME] [--burst N] [--interval SECONDS] [--delay SECONDS]
+                             [--while-pid PID] [--hand-over-socket] -- COMMAND [ARG...]
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--name NAME` | `component` | Name used in log lines. |
+| `--burst N` | `5` | At most N starts (the first one included) within `--interval`. N ≥ 1. |
+| `--interval SECONDS` | `10` | Window for `--burst`, whole seconds. |
+| `--delay SECONDS` | `0.1` | Pause before a restart (`sleep` syntax; falls back to 1 s). |
+| `--while-pid PID` | none | Restart only while this process lives. Identified by PID and start time, so a reused PID or a zombie does not count. |
+| `--hand-over-socket` | off | Only the first start keeps the compositor's private Wayland connection (`WAYLAND_SOCKET`, fd 3 or 4). After that start begins, the supervisor closes its own copy and unsets the variable, so the compositor sees that connection close when the first start ends, and later starts use `WAYLAND_DISPLAY`. |
+
+Defaults are systemd's: `StartLimitBurst=5`, `StartLimitIntervalSec=10s`, `RestartSec=100ms`.
+
+## Behaviour
+
+COMMAND runs as a child. When it ends:
+
+| How it ended | What happens | Supervisor exit status |
+| --- | --- | --- |
+| Status 0 | Not restarted | 0 |
+| SIGHUP, SIGINT, SIGPIPE or SIGTERM (status 129, 130, 141, 143) | Not restarted (systemd's clean signals) | same status |
+| Any other status or signal, `--while-pid` process gone | Not restarted | the component's status |
+| Any other status or signal, N starts already within the interval | Not restarted; logs `NAME failed (status S) N times within I s; not starting it again` | the component's status |
+| Any other status or signal otherwise | Logs `NAME crashed (signal G); starting it again` or `NAME exited with status S; starting it again`, waits `--delay`, starts it again | (keeps running) |
+
+SIGHUP, SIGINT and SIGTERM sent to the supervisor are passed to the running component; the
+supervisor then exits with the component's status and starts nothing more.
+
+Log lines go to standard error and start with `Lavender: `.
+
+Exit status 2: usage error (unknown option, missing COMMAND, non-numeric or zero `--burst`).
+
+## Callers and their limits
+
+| Caller | Limits | Matches |
+| --- | --- | --- |
+| `mytop-lavender-shell` | `--burst 3 --interval 60 --delay 0.1 --while-pid $PPID --hand-over-socket` | plasma-workspace `plasma-plasmashell.service` (`Restart=on-failure`, `StartLimitBurst=3`, `StartLimitIntervalSec=60s`) |
+| `mytop-lavender-autostart`, entries with `X-systemd-skip=true` | `--burst 5 --interval 10 --delay 0.1 --while-pid $LAVENDER_SESSION_PID` | the helpers' own systemd units (`Restart=on-failure`, systemd's default start limit) |
+
+## Known limit
+
+Carabiner hands the shell its private connection once per login. A shell started again
+connects through the compositor's public socket: panels, desktop and launcher come back, but
+globals Carabiner offers only to the private client (the task manager's window list, workspace
+list, shell lock request, clipboard watching) stay unavailable until the next login. Lifting
+that needs Carabiner to give a restarted desktop session a new private connection.

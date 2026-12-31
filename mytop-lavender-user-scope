@@ -12,6 +12,13 @@ if [ -z "${XDG_RUNTIME_DIR:-}" ] || [ ! -S "$login_bus" ] || [ ! -O "$login_bus"
 fi
 login_bus=$(printf '%s' "$login_bus" | LC_ALL=C sed \
     -e 's/%/%25/g' -e 's/,/%2C/g' -e 's/;/%3B/g' -e 's/=/%3D/g' -e 's/ /%20/g')
+# A user manager that cannot make the scope (degraded, or refusing transient units) would
+# otherwise stop the shell from starting at all and end the login. Try an empty scope first.
+if ! /usr/bin/env "DBUS_SESSION_BUS_ADDRESS=unix:path=$login_bus" \
+    /usr/bin/systemd-run --user --scope --quiet --collect /bin/true </dev/null >/dev/null 2>&1 3>&- 4>&-; then
+    printf '%s\n' 'Lavender: the user manager could not create the desktop application scope; starting the shell without it. Container launches may be limited.' >&2
+    exec "$@"
+fi
 # Only systemd-run uses the login bus. Preserve the selected session bus (normally
 # the login bus, optionally private), shell PID, exit status and Wayland FD.
 exec /usr/bin/env "DBUS_SESSION_BUS_ADDRESS=unix:path=$login_bus" \

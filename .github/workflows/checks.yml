@@ -1,0 +1,59 @@
+# lavender-session checks. Builds and publishes nothing: packages come from Carabiner's Fedora Unstable
+# workflow, which builds the lavender-session revision pinned in carabiner packaging/lavender-lockstep.env.
+#
+#   scripts         make check: shell syntax, staged installs and the command-level tests in tests/
+#   native-session  installs the published Onii Rainbow Unstable packages for Fedora 45 in a throwaway
+#                   container, lays this commit's session files over them, and starts Lavender nested in a
+#                   headless sway to check recovery: a crashing shell comes back with apps still open,
+#                   repeated crashes end the session at the limit, a missing autostart program is skipped,
+#                   and the desktop layout survives a change from two monitors to one.
+name: lavender-session checks
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: make check
+        run: make check
+
+  native-session:
+    needs: scripts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: registry.fedoraproject.org/fedora:45
+      # sway and the compositor carry cap_sys_nice; an ordinary user cannot start them without it.
+      options: --cap-add=SYS_NICE
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          path: lavender-session
+      - name: Carabiner's repository file and pinned versions
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: mytop-project/carabiner
+          ref: develop
+          persist-credentials: false
+          sparse-checkout: packaging
+          path: carabiner
+      - name: Start Lavender and check recovery
+        shell: bash
+        run: bash lavender-session/tests/native-session-recovery.sh lavender-session carabiner/packaging recovery-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: lavender-session-recovery
+          path: recovery-out
+          retention-days: 30

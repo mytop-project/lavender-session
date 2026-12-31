@@ -1,0 +1,119 @@
+#!/bin/sh
+# Runs one Lavender session component and starts it again when it fails, the way stock Plasma's
+# systemd user units do (Restart=on-failure with a start limit). Interface: docs/SUPERVISE.md.
+#
+#   mytop-lavender-supervise [--name NAME] [--burst N] [--interval SECONDS] [--delay SECONDS]
+#                            [--while-pid PID] [--hand-over-socket] -- COMMAND [ARG...]
+#
+# A component is started again only when it failed: a non-zero exit status, or a signal other
+# than SIGHUP, SIGINT, SIGTERM or SIGPIPE (systemd's "clean" signals). It is not started again
+# once it has been started N times within the last SECONDS, or once the --while-pid process
+# (the session) has ended. SIGHUP, SIGINT and SIGTERM sent to this process go to the component,
+# and this process then exits with the component's status.
+set -u
+
+name=component burst=5 interval=10 delay=0.1 while_pid= hand_over=false
+usage() {
+    printf '%s\n' 'Usage: mytop-lavender-supervise [--name NAME] [--burst N] [--interval SECONDS] [--delay SECONDS] [--while-pid PID] [--hand-over-socket] -- COMMAND [ARG...]' >&2
+    exit 2
+}
+number() { case "$1" in ''|*[!0-9]*) usage ;; esac; }
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --name) [ "$#" -ge 2 ] || usage; name=$2; shift 2 ;;
+        --burst) [ "$#" -ge 2 ] || usage; number "$2"; burst=$2; shift 2 ;;
+        --interval) [ "$#" -ge 2 ] || usage; number "$2"; interval=$2; shift 2 ;;
+        --delay) [ "$#" -ge 2 ] || usage; case "$2" in ''|*[!0-9.]*) usage ;; esac; delay=$2; shift 2 ;;
+        --while-pid) [ "$#" -ge 2 ] || usage; number "$2"; while_pid=$2; shift 2 ;;
+        --hand-over-socket) hand_over=true; shift ;;
+        --) shift; break ;;
+        *) usage ;;
+    esac
+done
+[ "$#" -gt 0 ] || usage
+[ "$burst" -ge 1 ] || usage
+
+say() { printf 'Lavender: %s\n' "$*" >&2; }
+
+# The session process, identified by its start time too, so a reused PID does not count.
+start_time() { # start_time PID: field 22 of /proc/PID/stat, after the command name; fails for a zombie
+    stat=$(cat "/proc/$1/stat" 2>/dev/null) || return 1
+    set -- ${stat##*) }
+    [ "$#" -ge 20 ] && [ "$1" != Z ] || return 1
+    eval "printf '%s\n' \"\${20}\""
+}
+while_start=
+if [ -n "$while_pid" ]; then
+    while_start=$(start_time "$while_pid") || while_start=gone
+fi
+session_alive() {
+    [ -n "$while_pid" ] || return 0
+    [ "$while_start" != gone ] && [ "$(start_time "$while_pid" 2>/dev/null)" = "$while_start" ]
+}
+
+now() { cut -d. -f1 /proc/uptime 2>/dev/null || date +%s; }
+
+child=
+stopping=
+forward() { # forward SIGNAL
+    stopping=$1
+    [ -z "$child" ] || kill -s "$1" "$child" 2>/dev/null
+}
+trap 'forward HUP' HUP
+trap 'forward INT' INT
+trap 'forward TERM' TERM
+
+starts=
+while :; do
+    t=$(now)
+    # Keep only the starts inside the interval, then add this one.
+    recent=
+    for s in $starts; do
+        [ $((t - s)) -lt "$interval" ] && recent="$recent $s"
+    done
+    starts="$recent $t"
+    "$@" &
+    child=$!
+    if "$hand_over"; then
+        # The first start owns the compositor's private connection. Later starts reach the
+        # compositor through its public socket, so nothing here may keep the old descriptor
+        # open: the compositor has to see the first connection close when that start ends.
+        case "${WAYLAND_SOCKET:-}" in
+            3) exec 3>&- ;;
+            4) exec 4>&- ;;
+        esac
+        unset WAYLAND_SOCKET
+        hand_over=false
+    fi
+    while :; do
+        wait "$child"
+        status=$?
+        # A trapped signal interrupts wait while the component still runs: wait again.
+        kill -0 "$child" 2>/dev/null || break
+    done
+    child=
+    if [ -n "$stopping" ]; then
+        exit "$status"
+    fi
+    case "$status" in
+        0) exit 0 ;;
+        129|130|141|143) say "$name ended by signal $((status - 128)); not starting it again"; exit "$status" ;;
+    esac
+    if ! session_alive; then
+        say "$name exited with status $status after the session ended"
+        exit "$status"
+    fi
+    count=0
+    for s in $starts; do count=$((count + 1)); done
+    if [ "$count" -ge "$burst" ]; then
+        say "$name failed (status $status) $count times within $interval s; not starting it again"
+        exit "$status"
+    fi
+    if [ "$status" -gt 128 ]; then
+        say "$name crashed (signal $((status - 128))); starting it again"
+    else
+        say "$name exited with status $status; starting it again"
+    fi
+    sleep "$delay" 2>/dev/null || sleep 1
+    [ -z "$stopping" ] || exit "$status"
+done

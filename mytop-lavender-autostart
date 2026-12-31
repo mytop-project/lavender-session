@@ -9,14 +9,31 @@
 # Skipped on purpose:
 #   org.kde.plasmashell        the shell is Lavender's own and already running
 #   polkit-kde-authentication-agent-1  Carabiner starts it on direct logins
-#   pam_kwallet_init, session restore, user-dirs, at-spi, geoclue demo
+#   pam_kwallet_init, user-dirs, at-spi, geoclue demo
 #                              login-time or ksmserver-only helpers
 # A nested preview shares the host's system services, so Power Devil is left
 # out there unless LAVENDER_AUTOSTART_POWER=1.
-skip=" org.kde.plasmashell.desktop polkit-kde-authentication-agent-1.desktop pam_kwallet_init.desktop org.kde.plasma-fallback-session-restore.desktop at-spi-dbus-bus.desktop xdg-user-dirs.desktop geoclue-demo-agent.desktop "
+#
+# Session restore (tracker #1017, piece J): KDE's own plasma-fallback-session-restore brings back
+# the apps that were open at the last logout, from the list Carabiner writes into Lavender's
+# $XDG_STATE_HOME/plasmasessionrestorestaterc. It skips an app that is no longer installed. A nested
+# preview is not the user's desktop, so it restores nothing there.
+#
+# Entries whose program is not installed are skipped with a log line. Entries marked
+# X-systemd-skip=true are the helpers stock Plasma runs as systemd user units with
+# Restart=on-failure (xembedsniproxy, gmenudbusmenuproxy, Power Devil, ...): here they are started
+# again when they crash, at most 5 starts in 10 s (systemd's default limit), while the session
+# lasts. Other entries start once, as systemd's XDG autostart units do.
+skip=" org.kde.plasmashell.desktop polkit-kde-authentication-agent-1.desktop pam_kwallet_init.desktop at-spi-dbus-bus.desktop xdg-user-dirs.desktop geoclue-demo-agent.desktop "
+if [ "${MYTOP_LAVENDER_NESTED:-}" = 1 ]; then
+    skip="$skip org.kde.plasma-fallback-session-restore.desktop "
+fi
 if [ "${MYTOP_LAVENDER_NESTED:-}" = 1 ] && [ "${LAVENDER_AUTOSTART_POWER:-}" != 1 ]; then
     skip="$skip powerdevil.desktop lavender-power.desktop "
 fi
+supervise=$(dirname -- "$0")/mytop-lavender-supervise
+[ -x "$supervise" ] || supervise=
+session_pid=${LAVENDER_SESSION_PID:-$PPID}
 # A nested preview runs beside the host desktop's own KDE Connect daemon, and does not share its
 # identity (tracker #1013, section D): a second daemon would fight over the same devices.
 if [ "${MYTOP_LAVENDER_NESTED:-}" = 1 ]; then
@@ -95,6 +112,23 @@ if [ -n "${logdir%/lavender-autostart}" ] && mkdir -p "$logdir" 2>/dev/null; the
 wait_for_notifications='n=0; while [ "$n" -lt 60 ]; do l=$(busctl --user --no-pager list 2>/dev/null); if printf "%s\n" "$l" | grep -q "^org.freedesktop.Notifications " && printf "%s\n" "$l" | grep -q "^org.kde.StatusNotifierWatcher "; then break; fi; sleep 0.5; n=$((n+1)); done; '
 command -v busctl >/dev/null 2>&1 || wait_for_notifications=
 
+# The program an Exec line runs: its first word, past an "env NAME=value" prefix.
+entry_program() (
+    set -f
+    # shellcheck disable=SC2086
+    set -- $1
+    if [ "${1:-}" = env ]; then
+        shift
+        while [ "$#" -gt 0 ]; do
+            case "$1" in -*|*=*) shift ;; *) break ;; esac
+        done
+    fi
+    program=${1:-}
+    program=${program#[\"\']}
+    program=${program%[\"\']}
+    [ -n "$program" ] && printf '%s\n' "$program"
+)
+
 nl='
 '
 oldifs=$IFS
@@ -139,6 +173,10 @@ for dir in $dirs; do
         if [ -n "$try" ] && ! command -v "$try" >/dev/null 2>&1; then continue; fi
         command=$(printf '%s\n' "$entry_data" | sed -n 's/^Exec=//p' | head -n 1 | sed -E 's/ %[a-zA-Z]//g')
         [ -n "$command" ] || continue
+        if ! program=$(entry_program "$command") || ! command -v "$program" >/dev/null 2>&1; then
+            printf 'Lavender autostart: skipped %s: %s is not installed\n' "$id" "${program:-its program}" >&2
+            continue
+        fi
         printf 'Lavender autostart: %s\n' "$id" >&2
         waits=$wait_for_notifications
         case "$id" in lavender-power.desktop|powerdevil.desktop) waits= ;; esac
@@ -148,7 +186,12 @@ for dir in $dirs; do
         # soft limit is 1024, one per connection): cap each helper's own, so it fails alone.
         cap=${LAVENDER_AUTOSTART_NOFILE:-512}
         limit='cur=$(ulimit -Sn); case $cur in unlimited) ulimit -Sn '$cap' 2>/dev/null;; *) [ "$cur" -le '$cap' ] || ulimit -Sn '$cap' 2>/dev/null;; esac; '
-        (setsid sh -c "$limit$waits$command" </dev/null >"$out" 2>&1 &)
+        if [ -n "$supervise" ] && printf '%s\n' "$entry_data" | grep -q '^X-systemd-skip=true'; then
+            (setsid "$supervise" --name "${id%.desktop}" --burst 5 --interval 10 --delay 0.1 \
+                --while-pid "$session_pid" -- sh -c "$limit$waits$command" </dev/null >"$out" 2>&1 &)
+        else
+            (setsid sh -c "$limit$waits$command" </dev/null >"$out" 2>&1 &)
+        fi
     done
     IFS=:
 done

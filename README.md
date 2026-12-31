@@ -20,7 +20,7 @@ the split changes nothing. The final licence is Mech's pending decision.
 | Here (`lavender-session`) | In Carabiner `session/` and the other libraries |
 | --- | --- |
 | `mytop-native-lavender.desktop` (login entry), `mytop-preview.svg` | `mytop-session` (shared launcher, see below) |
-| `mytop-lavender-env`, `-shell`, `-launcher`, `-lock`, `-autostart` | `mytop-containers/desktop/`, `windowcast/packaging/linux/` |
+| `mytop-lavender-env`, `-shell`, `-launcher`, `-lock`, `-autostart`, `-supervise` | `mytop-containers/desktop/`, `windowcast/packaging/linux/` |
 | `mytop-lavender-portals.conf`, `lavender-share/`, `lavender-config/` | sway, waybar and LXQt files, `mytop-portals.conf` |
 | `lavender-wallpaper.svg` | |
 
@@ -40,6 +40,21 @@ Keep those names and paths stable. Known debt: `mytop-session` still contains th
 `--native-lavender` dispatch (about 150 lines of mode-specific branches). Moving that
 into a sourced file owned by this repository needs a live session to test and has not
 been done.
+
+## Recovery during a session
+
+Carabiner ends the login when `mytop-lavender-shell` exits, and it owns display layouts and window
+places. This repository owns what runs inside: `mytop-lavender-supervise` (interface:
+[docs/SUPERVISE.md](docs/SUPERVISE.md)) starts the shell again after a crash with the limits of
+stock Plasma's `plasma-plasmashell.service` (3 starts in 60 s), so open apps survive a shell crash
+such as one on a monitor change; a clean exit still ends the session. Login helpers that stock
+Plasma runs as systemd units (`X-systemd-skip=true`) come back after a crash with systemd's default
+limit, helpers whose program is not installed are skipped with a log line, and KDE's own session
+restore brings back the apps open at the last logout on direct logins. A restarted shell connects
+through the compositor's public socket, so the task manager's window list stays empty until the
+next login; see the known limit in docs/SUPERVISE.md. `.github/workflows/checks.yml` runs
+`make check` and a disposable nested session that crashes the shell, reaches the limit, removes an
+app and changes the monitor count.
 
 ## Install
 

@@ -31,7 +31,7 @@ case "$lavender_exec" in
     *) printf '%s\n' 'Lavender starts only its own shell.' >&2; exit 1 ;;
 esac
 
-# Mytop supervises this process and ends the session when the shell exits.
+# Mytop supervises this process and ends the session when it exits (see the end of this file).
 # Wayland is required for the shell's private connection. Pass it as a
 # shell argument so apps it launches can still choose their own Qt backend.
 # Lavender has no systemd user units, so start the XDG autostart helpers
@@ -46,7 +46,10 @@ lavender_desktop=false
 case "${MYTOP_LAVENDER_SHELL_PLUGIN:-com.oniimediaworks.lavender.desktop}" in
     com.oniimediaworks.lavender.desktop) lavender_desktop=true ;;
 esac
+# The helpers it starts again after a crash stop being started once this process (the session) ends.
 if "$lavender_desktop" && [ -x "$lavender_autostart" ]; then
+    LAVENDER_SESSION_PID=$$
+    export LAVENDER_SESSION_PID
     (
         unset WAYLAND_SOCKET
         exec "$lavender_autostart" 3>&- 4>&-
@@ -75,7 +78,20 @@ if [ -n "${MYTOP_LAVENDER_SHELL_PLUGIN:-}" ]; then
 fi
 # Native desktop applications need a user-manager cgroup for delegated libpod scopes.
 # Nested previews, Lilac, the compositor and locker keep their existing placement.
-if [ "${MYTOP_LAVENDER_NESTED:-}" != 1 ] && "$lavender_desktop"; then
-    exec "$lavender_helper_dir/mytop-lavender-user-scope" "$@"
+if [ "${MYTOP_LAVENDER_NESTED:-}" != 1 ] && "$lavender_desktop" &&
+    [ -x "$lavender_helper_dir/mytop-lavender-user-scope" ]; then
+    set -- "$lavender_helper_dir/mytop-lavender-user-scope" "$@"
+fi
+# Mytop ends the session when this process exits. A shell that crashes (for example when a
+# monitor is plugged in or removed) is started again, as stock Plasma's plasma-plasmashell.service
+# does (Restart=on-failure, at most 3 starts in 60 s), so the open applications survive it. The
+# first start has the compositor's private connection; a later start connects through the public
+# socket, so the panels and desktop come back but the task manager's window list stays empty until
+# the next login (Carabiner gives the private connection only once, docs/SUPERVISE.md). A clean exit
+# (logout) ends the session.
+supervise=$lavender_helper_dir/mytop-lavender-supervise
+if [ -x "$supervise" ]; then
+    exec "$supervise" --name 'Lavender shell' --burst 3 --interval 60 --delay 0.1 \
+        --while-pid "$PPID" --hand-over-socket -- "$@"
 fi
 exec "$@"

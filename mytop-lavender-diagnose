@@ -25,7 +25,7 @@ if [ -r "$dir/mytop-lavender-env" ]; then
 else
     say "Lavender shell" "unknown (missing environment helper)"
 fi
-for helper in mytop-lavender-shell mytop-lavender-user-scope mytop-lavender-launcher mytop-lavender-autostart mytop-lavender-lock; do
+for helper in mytop-lavender-shell mytop-lavender-supervise mytop-lavender-user-scope mytop-lavender-launcher mytop-lavender-autostart mytop-lavender-lock; do
     say "$helper" "$([ -x "$dir/$helper" ] && echo present || echo MISSING)"
 done
 say "Shared launcher" "$(command -v mytop-session 2>/dev/null || echo 'not found on PATH')"
@@ -84,9 +84,9 @@ echo "== This session's own log (compositor and helpers)"
 state=${XDG_STATE_HOME:-$HOME/.local/state}
 if [ -r "$state/lavender-session.log" ]; then
     echo "-- display, power, notification and crash lines"
-    grep -i -E 'display|layout|power|notif|crash|abort|error|could not|did not' "$state/lavender-session.log" | tail -60 | cut -c1-240 | sed 's/^/  /'
+    grep -i -E 'display|layout|power|notif|crash|abort|error|could not|did not|starting it again|skipped' "$state/lavender-session.log" | tail -60 | cut -c1-240 | sed 's/^/  /'
     echo "-- the previous session"
-    [ -r "$state/lavender-session.log.1" ] && grep -i -E 'display|layout|power|notif|crash|abort|error|could not|did not' "$state/lavender-session.log.1" | tail -30 | cut -c1-240 | sed 's/^/  /'
+    [ -r "$state/lavender-session.log.1" ] && grep -i -E 'display|layout|power|notif|crash|abort|error|could not|did not|starting it again|skipped' "$state/lavender-session.log.1" | tail -30 | cut -c1-240 | sed 's/^/  /'
 else
     echo "  no session log yet (this build writes it from the next login)"
 fi
