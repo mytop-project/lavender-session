@@ -38,6 +38,10 @@ if ! {
   summary_fail "dnf could not install onii-lavender-desktop from the Unstable repository (install.log)"
 fi
 rpm -q onii-lavender-desktop onii-carabiner lavender-session | tee "$out/packages.txt"
+# Whether the published package already carries the supervisor (before this checkout's files go over it).
+if rpm -ql lavender-session | grep -qx /usr/share/mytop-session/mytop-lavender-supervise; then
+  echo "(published lavender-session includes mytop-lavender-supervise)" | tee -a "$out/packages.txt"
+fi
 
 echo "== This commit's session files over the packaged ones"
 if ! make -C "$src" install PREFIX=/usr LAVENDER_PREFIX=/usr/lib/lavender > "$out/overlay.log" 2>&1 ||
