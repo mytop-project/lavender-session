@@ -30,8 +30,14 @@ drew() { # check, before.png, after.png: the screen changed by at least 1%
 session_logs() { cat "$out"/session-*.log 2>/dev/null; find "$HOME/.local" -name 'lavender-session.log*' -exec cat {} + 2>/dev/null; }
 containments() { # the desktop containments Plasma saved, one "[Containments][N] plugin" per line
   local file
-  file=$(find "$config" -maxdepth 1 -name '*desktop-appletsrc' | head -n1)
-  [ -n "$file" ] || return 1
+  file=$(find "$HOME/.local/share/lavender/nested" "$HOME/.config" -name '*appletsrc' 2>/dev/null |
+    grep -v '/autostart/' | head -n1)
+  if [ -z "$file" ]; then
+    echo "No *appletsrc under the nested profile or ~/.config; files Plasma wrote:" >&2
+    find "$HOME/.local/share/lavender/nested" "$HOME/.config" -type f -name '*rc' 2>/dev/null | head -n 40 >&2
+    return 1
+  fi
+  echo "Desktop layout file: $file" >&2
   awk '/^\[Containments\]\[[0-9]+\]$/ { group = $0; next }
        /^\[/ { group = "" }
        group != "" && /^plugin=/ { print group, substr($0, 8) }' "$file" | sort -u
@@ -105,6 +111,30 @@ else
   row missing-app fail "no skip line for the removed app's login helper"
 fi
 
+echo "== Stop cleanly, then start the same profile on one monitor"
+sleep 15
+stop_session
+before=$(containments)
+printf '%s\n' "$before" > "$out/containments-two-outputs.txt"
+if ! start_session 1 one-output; then
+  row topology fail "the session did not start on one monitor after two; $(tail -n 4 "$out/session-one-output.log" | flat)"
+  exit 1
+fi
+sleep 30
+shot "$out/3-one-output.png"
+after=$(containments)
+printf '%s\n' "$after" > "$out/containments-one-output.txt"
+lost=$(comm -23 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | grep -c . || true)
+if [ -z "$before" ]; then
+  row topology fail "no saved desktop layout after the two-monitor session"
+elif ! alive "$compositor" || ! alive "$shell" || ! drew topology "$out/0-empty.png" "$out/3-one-output.png"; then
+  row topology fail "one monitor after two: compositor $(alive "$compositor" && echo running || echo gone), plasmashell $(alive "$shell" && echo running || echo gone)"
+elif [ "$lost" -ne 0 ]; then
+  row topology fail "$lost saved desktop containments missing after starting on one monitor (containments-*.txt)"
+else
+  row topology pass "started and drew on one monitor after two; all $(printf '%s\n' "$before" | grep -c .) saved containments kept"
+fi
+
 echo "== An open app, then the shell crashes"
 in_session dolphin > "$out/dolphin.log" 2>&1
 dolphin=
@@ -129,9 +159,9 @@ else
   row shell-crash fail "no new plasmashell 60 s after SIGSEGV; compositor $(alive "$compositor" && echo running || echo gone); $(session_logs | grep 'Lavender:' | tail -n 3 | flat)"
 fi
 
-echo "== Three more crashes within a minute reach the limit"
-# The first start was more than a minute ago, so three starts lie inside the window: the restart above and
-# two more. The crash after those is the one that is not started again.
+echo "== More crashes within a minute reach the limit"
+# Crash each new shell until one is not started again: with at most 3 starts in 60 s that takes two or
+# three more crashes, depending on whether the session's first start is still inside the window.
 for _ in 1 2 3; do
   current=$(shell_pid) || break
   kill -SEGV "$current"
@@ -146,26 +176,4 @@ else
 fi
 stop_session
 
-echo "== The same profile on one monitor"
-before=$(containments)
-printf '%s\n' "$before" > "$out/containments-two-outputs.txt"
-if ! start_session 1 one-output; then
-  row topology fail "the session did not start on one monitor after two; $(tail -n 4 "$out/session-one-output.log" | flat)"
-  exit 1
-fi
-sleep 30
-shot "$out/3-one-output.png"
-after=$(containments)
-printf '%s\n' "$after" > "$out/containments-one-output.txt"
-lost=$(comm -23 <(printf '%s\n' "$before") <(printf '%s\n' "$after") | grep -c . || true)
-if [ -z "$before" ]; then
-  row topology fail "no saved desktop layout after the two-monitor session"
-elif ! alive "$compositor" || ! alive "$shell" || ! drew topology "$out/0-empty.png" "$out/3-one-output.png"; then
-  row topology fail "one monitor after two: compositor $(alive "$compositor" && echo running || echo gone), plasmashell $(alive "$shell" && echo running || echo gone)"
-elif [ "$lost" -ne 0 ]; then
-  row topology fail "$lost saved desktop containments missing after starting on one monitor (containments-*.txt)"
-else
-  row topology pass "started and drew on one monitor after two; all $(printf '%s\n' "$before" | grep -c .) saved containments kept"
-fi
-stop_session
 exit 0
