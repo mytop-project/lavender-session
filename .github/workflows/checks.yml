@@ -58,8 +58,10 @@ jobs:
     timeout-minutes: 60
     container:
       image: registry.fedoraproject.org/fedora:45
-      # sway and the compositor carry cap_sys_nice; an ordinary user cannot start them without it.
-      options: --cap-add=SYS_NICE
+      # sway and the compositor carry cap_sys_nice; an ordinary user cannot start them without it. --init reaps
+      # orphaned processes as systemd would on a real system; without it short-lived D-Bus activated helpers
+      # (obexd, on a runner with no Bluetooth) piled up as zombies until the user ran out of processes.
+      options: --cap-add=SYS_NICE --init
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

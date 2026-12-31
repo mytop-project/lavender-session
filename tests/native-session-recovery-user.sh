@@ -14,6 +14,7 @@ row() {
 processes() { # what is running, most frequent commands first
   echo "-- $(ps -u "$me" -o pid= | wc -l) processes of this user; most frequent:"
   ps -u "$me" -o comm= | sort | uniq -c | sort -rn | head -n 12
+  echo "-- obexd started in the last 5 s: $( (for _ in 1 2 3 4 5 6 7 8 9 10; do pgrep -u "$me" -x obexd; sleep 0.5; done) | sort -u | wc -l)"
 }
 flat() { tr '\n|' ' /' | cut -c1-220; }
 wait_for() { # seconds, command...
@@ -25,7 +26,7 @@ wait_for() { # seconds, command...
   return 1
 }
 shot() { grim "$1" 2>> "$out/grim.log"; }
-changed() { compare -metric AE "$1" "$2" null: 2>&1 | awk '{ printf "%d\n", $1 }'; }
+changed() { compare -metric AE "$1" "$2" null: 2>&1 | awk 'NR == 1 { printf "%d\n", $1 }'; }
 alive() { [ -n "$1" ] && kill -0 "$1" 2>/dev/null; }
 shell_pid() { pgrep -u "$me" -n -x plasmashell; }
 compositor_pid() { pgrep -u "$me" -n '^mytop-composit'; }
